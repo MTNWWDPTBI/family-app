@@ -109,8 +109,9 @@ class HealthTrackingTest extends TestCase
                 ->component('Health/Index')
                 ->where('activeProfile.age_label', '32 tahun')
                 ->where('activeProfile.bmi', 23.5)
-                ->where('activeProfile.bmi_category.label', 'Ideal')
+                ->where('activeProfile.bmi_category.label', 'Normal / Ideal')
                 ->where('activeProfile.weight_diff_to_target', 3)
+                ->has('bmiSeries', 1)
             );
 
         Carbon::setTestNow();

@@ -1,3 +1,4 @@
+import AnimatedNumber from '@/Components/AnimatedNumber';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
 import {
     formatDateId,
@@ -13,10 +14,22 @@ import {
     Image as ImageIcon,
     Plus,
     Trash2,
+    TrendingDown,
+    TrendingUp,
     X,
     Zap,
 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
+import {
+    Bar,
+    CartesianGrid,
+    ComposedChart,
+    Line,
+    ResponsiveContainer,
+    Tooltip,
+    XAxis,
+    YAxis,
+} from 'recharts';
 
 function formatUnitValue(value) {
     const num = Number(value ?? 0);
@@ -26,18 +39,61 @@ function formatUnitValue(value) {
     }).format(num);
 }
 
+function formatCompactRp(value) {
+    const num = Number(value ?? 0);
+    if (num >= 1_000_000) return `${(num / 1_000_000).toFixed(1)} Jt`;
+    if (num >= 1_000) return `${Math.round(num / 1_000)} Rb`;
+    return String(num);
+}
+
+function UtilityChartTooltip({ active, payload, label, unit }) {
+    if (!active || !payload || payload.length === 0) return null;
+
+    const usageEntry = payload.find((p) => p.dataKey === 'usage');
+    const costEntry = payload.find((p) => p.dataKey === 'cost');
+
+    return (
+        <div className="rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-xs shadow-lg">
+            <p className="mb-1 font-semibold text-slate-900">{label}</p>
+            {usageEntry && (
+                <p className="font-semibold text-teal-800">
+                    Pemakaian: {formatUnitValue(usageEntry.value)} {unit}
+                </p>
+            )}
+            {costEntry && (
+                <p className="mt-0.5 font-semibold text-amber-800">
+                    Est. Biaya: {formatRupiah(costEntry.value)}
+                </p>
+            )}
+        </div>
+    );
+}
+
 export default function UtilitiesIndex({
     activeTab,
+    meterFilter,
+    availableMeters = [],
     stats,
     monthlyTrend,
     readings,
     defaults,
+    meterSnapshots = {},
+    wallets = [],
+    expenseCategories = [],
 }) {
     const [modalOpen, setModalOpen] = useState(false);
     const [previewPhoto, setPreviewPhoto] = useState(null);
+    const [localPhotoPreview, setLocalPhotoPreview] = useState(null);
 
     const unit = activeTab === 'water' ? 'm³' : 'kWh';
     const currentDefault = defaults[activeTab] || {};
+
+    const defaultUtilityCategory = useMemo(() => {
+        const match = expenseCategories.find((c) =>
+            /listrik|air|utilitas|tagihan/i.test(c.name),
+        );
+        return match ?? expenseCategories[0] ?? null;
+    }, [expenseCategories]);
 
     const { data, setData, post, processing, errors, reset, clearErrors } =
         useForm({
@@ -54,7 +110,22 @@ export default function UtilitiesIndex({
             reading_date: todayIso(),
             photo: null,
             note: '',
+            record_as_expense: false,
+            wallet_id: wallets[0]?.id ? String(wallets[0].id) : '',
+            category_id: defaultUtilityCategory
+                ? String(defaultUtilityCategory.id)
+                : '',
         });
+
+    useEffect(() => {
+        if (!data.photo) {
+            setLocalPhotoPreview(null);
+            return;
+        }
+        const objectUrl = URL.createObjectURL(data.photo);
+        setLocalPhotoPreview(objectUrl);
+        return () => URL.revokeObjectURL(objectUrl);
+    }, [data.photo]);
 
     useEffect(() => {
         const params = new URLSearchParams(window.location.search);
@@ -90,27 +161,52 @@ export default function UtilitiesIndex({
         );
     };
 
+    const handleMeterFilterChange = (nextMeter) => {
+        router.get(
+            route('utilities.index'),
+            {
+                tab: activeTab,
+                meter_name: nextMeter || undefined,
+            },
+            {
+                preserveState: true,
+                preserveScroll: true,
+                replace: true,
+            },
+        );
+    };
+
     const openRecordModal = (targetType = activeTab) => {
         clearErrors();
         const def = defaults[targetType] || {};
+        const preferredMeter =
+            targetType === activeTab && meterFilter
+                ? meterFilter
+                : def.meter_name ||
+                  (targetType === 'electricity'
+                      ? 'Meteran Listrik Utama'
+                      : 'Meteran Air PDAM');
+        const snap = meterSnapshots?.[targetType]?.[preferredMeter] || def;
+
         setData({
             utility_type: targetType,
-            meter_name:
-                def.meter_name ||
-                (targetType === 'electricity'
-                    ? 'Meteran Listrik Utama'
-                    : 'Meteran Air PDAM'),
+            meter_name: preferredMeter,
             reading_type:
-                targetType === 'water' ? 'postpaid' : def.reading_type || 'postpaid',
+                targetType === 'water' ? 'postpaid' : snap.reading_type || 'postpaid',
             is_topup: false,
             reading_value: '',
             rate_per_unit:
-                def.rate_per_unit !== null && def.rate_per_unit !== undefined
-                    ? String(Math.round(Number(def.rate_per_unit)))
+                snap.rate_per_unit !== null && snap.rate_per_unit !== undefined
+                    ? String(Math.round(Number(snap.rate_per_unit)))
                     : '',
             reading_date: todayIso(),
             photo: null,
             note: '',
+            record_as_expense: false,
+            wallet_id: wallets[0]?.id ? String(wallets[0].id) : '',
+            category_id: defaultUtilityCategory
+                ? String(defaultUtilityCategory.id)
+                : '',
         });
         setModalOpen(true);
     };
@@ -135,14 +231,16 @@ export default function UtilitiesIndex({
         }));
     };
 
-    const formDefault = defaults[data.utility_type] || {};
     const formUnit = data.utility_type === 'water' ? 'm³' : 'kWh';
+    const typeSnapshots = meterSnapshots?.[data.utility_type] || {};
+    const matchedMeterSnapshot = typeSnapshots[data.meter_name.trim()] || null;
+    const meterSuggestions = Object.keys(typeSnapshots);
 
     const livePreview = useMemo(() => {
         const currentVal = parseFloat(String(data.reading_value).replace(',', '.'));
         if (Number.isNaN(currentVal)) return null;
 
-        const prevVal = formDefault.last_reading_value;
+        const prevVal = matchedMeterSnapshot?.last_reading_value ?? null;
         const rate = data.rate_per_unit ? Number(data.rate_per_unit) : null;
 
         let usage = 0;
@@ -156,13 +254,13 @@ export default function UtilitiesIndex({
         }
 
         const cost = rate !== null ? Math.round(usage * rate) : null;
-        return { usage, cost };
+        return { usage, cost, hasBaseline: prevVal !== null };
     }, [
         data.reading_value,
         data.reading_type,
         data.is_topup,
         data.rate_per_unit,
-        formDefault.last_reading_value,
+        matchedMeterSnapshot,
     ]);
 
     const handleSubmit = (e) => {
@@ -171,7 +269,7 @@ export default function UtilitiesIndex({
             forceFormData: true,
             preserveScroll: true,
             onSuccess: () => {
-                reset('reading_value', 'photo', 'note', 'is_topup');
+                reset('reading_value', 'photo', 'note', 'is_topup', 'record_as_expense');
                 setModalOpen(false);
             },
         });
@@ -191,12 +289,12 @@ export default function UtilitiesIndex({
         });
     };
 
-    const maxTrendUsage = useMemo(() => {
-        const max = Math.max(...monthlyTrend.map((m) => Number(m.usage ?? 0)), 0);
-        return max > 0 ? max : 1;
-    }, [monthlyTrend]);
+    const hasAnyTrendData = monthlyTrend.some(
+        (m) => Number(m.usage ?? 0) > 0 || Number(m.cost ?? 0) > 0,
+    );
 
-    const hasAnyTrendData = monthlyTrend.some((m) => Number(m.usage ?? 0) > 0);
+    const changePct = stats.usage_change_pct;
+    const isCheaperOrEqual = changePct !== null && changePct <= 0;
 
     return (
         <AuthenticatedLayout
@@ -207,13 +305,13 @@ export default function UtilitiesIndex({
                             Meteran Listrik & Air
                         </h1>
                         <p className="mt-0.5 text-sm text-slate-600">
-                            Catat stand meter rutin untuk memantau pemakaian dan estimasi tagihan rumah.
+                            Pantau pemakaian multi-meteran, tren biaya bulanan, dan foto bukti stand meter.
                         </p>
                     </div>
                     <button
                         type="button"
                         onClick={() => openRecordModal(activeTab)}
-                        className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-lg bg-teal-700 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-teal-800 active:bg-teal-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-700"
+                        className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-teal-700 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-teal-800 active:bg-teal-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-700"
                     >
                         <Plus className="h-4 w-4" aria-hidden="true" />
                         <span>Catat Meteran</span>
@@ -221,54 +319,116 @@ export default function UtilitiesIndex({
                 </div>
             }
         >
-            <Head title="Utilitas Listrik & Air" />
+            <Head title="Listrik & Air" />
 
             <div className="space-y-6">
-                {/* 2 Main Utility Tabs */}
-                <div
-                    role="tablist"
-                    aria-label="Pilih jenis utilitas"
-                    className="grid grid-cols-2 gap-2 rounded-xl border border-slate-200 bg-white p-1.5"
-                >
-                    <button
-                        type="button"
-                        role="tab"
-                        aria-selected={activeTab === 'electricity'}
-                        onClick={() => switchTab('electricity')}
-                        className={`inline-flex min-h-[44px] items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-700 ${
-                            activeTab === 'electricity'
-                                ? 'bg-teal-700 text-white'
-                                : 'text-slate-700 hover:bg-slate-100'
-                        }`}
+                {/* 2 Main Utility Tabs + Multi-Meter Filter */}
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                    <div
+                        role="tablist"
+                        aria-label="Pilih jenis utilitas"
+                        className="grid flex-1 grid-cols-2 gap-2 rounded-xl border border-slate-200 bg-white p-1.5 sm:max-w-md"
                     >
-                        <Zap className="h-4 w-4 shrink-0" aria-hidden="true" />
-                        <span>Listrik (kWh)</span>
-                    </button>
+                        <button
+                            type="button"
+                            role="tab"
+                            aria-selected={activeTab === 'electricity'}
+                            onClick={() => switchTab('electricity')}
+                            className={`inline-flex min-h-[44px] items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-700 ${
+                                activeTab === 'electricity'
+                                    ? 'bg-teal-700 text-white'
+                                    : 'text-slate-700 hover:bg-slate-100'
+                            }`}
+                        >
+                            <Zap className="h-4 w-4 shrink-0" aria-hidden="true" />
+                            <span>Listrik (kWh)</span>
+                        </button>
 
-                    <button
-                        type="button"
-                        role="tab"
-                        aria-selected={activeTab === 'water'}
-                        onClick={() => switchTab('water')}
-                        className={`inline-flex min-h-[44px] items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-700 ${
-                            activeTab === 'water'
-                                ? 'bg-teal-700 text-white'
-                                : 'text-slate-700 hover:bg-slate-100'
-                        }`}
-                    >
-                        <Droplets className="h-4 w-4 shrink-0" aria-hidden="true" />
-                        <span>Air (m³)</span>
-                    </button>
+                        <button
+                            type="button"
+                            role="tab"
+                            aria-selected={activeTab === 'water'}
+                            onClick={() => switchTab('water')}
+                            className={`inline-flex min-h-[44px] items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-700 ${
+                                activeTab === 'water'
+                                    ? 'bg-teal-700 text-white'
+                                    : 'text-slate-700 hover:bg-slate-100'
+                            }`}
+                        >
+                            <Droplets className="h-4 w-4 shrink-0" aria-hidden="true" />
+                            <span>Air (m³)</span>
+                        </button>
+                    </div>
+
+                    {availableMeters.length > 0 && (
+                        <div className="sm:w-64">
+                            <select
+                                aria-label="Filter berdasarkan nama meteran"
+                                value={meterFilter || ''}
+                                onChange={(e) =>
+                                    handleMeterFilterChange(e.target.value)
+                                }
+                                className="min-h-[44px] w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-800 focus:border-teal-700 focus:outline-none focus:ring-2 focus:ring-teal-700/20"
+                            >
+                                <option value="">
+                                    Semua Meteran ({availableMeters.length})
+                                </option>
+                                {availableMeters.map((mName) => (
+                                    <option key={mName} value={mName}>
+                                        {mName}
+                                    </option>
+                                ))}
+                            </select>
+                        </div>
+                    )}
                 </div>
 
-                {/* Current Month Statistics */}
+                {/* Current Month Statistics + Month-over-Month Badge */}
                 <section className="grid grid-cols-1 gap-4 sm:grid-cols-3">
                     <div className="rounded-2xl border border-slate-200 bg-white p-5">
-                        <p className="text-sm font-medium text-slate-600">
-                            Total Pemakaian Bulan Ini
-                        </p>
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                            <p className="text-sm font-medium text-slate-600">
+                                Pemakaian Bulan Ini
+                            </p>
+                            {changePct !== null && (
+                                <span
+                                    className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-xs font-semibold ${
+                                        isCheaperOrEqual
+                                            ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
+                                            : 'border-rose-200 bg-rose-50 text-rose-800'
+                                    }`}
+                                >
+                                    {isCheaperOrEqual ? (
+                                        <TrendingDown
+                                            className="h-3.5 w-3.5"
+                                            aria-hidden="true"
+                                        />
+                                    ) : (
+                                        <TrendingUp
+                                            className="h-3.5 w-3.5"
+                                            aria-hidden="true"
+                                        />
+                                    )}
+                                    <span>
+                                        {isCheaperOrEqual
+                                            ? `${changePct}%`
+                                            : `+${changePct}%`}
+                                    </span>
+                                </span>
+                            )}
+                        </div>
                         <p className="mt-1.5 text-2xl font-bold tracking-tight text-slate-900">
-                            {formatUnitValue(stats.total_usage)} {unit}
+                            <AnimatedNumber
+                                value={stats.total_usage}
+                                format="number"
+                                decimals={1}
+                                suffix={` ${unit}`}
+                            />
+                        </p>
+                        <p className="mt-1 text-xs text-slate-600">
+                            {stats.last_month_usage > 0
+                                ? `Bulan lalu: ${formatUnitValue(stats.last_month_usage)} ${unit}`
+                                : 'Belum ada data bulan lalu sebagai pembanding'}
                         </p>
                     </div>
 
@@ -277,7 +437,15 @@ export default function UtilitiesIndex({
                             Rata-rata Harian
                         </p>
                         <p className="mt-1.5 text-2xl font-bold tracking-tight text-slate-900">
-                            {formatUnitValue(stats.average_daily_usage)} {unit}/hari
+                            <AnimatedNumber
+                                value={stats.average_daily_usage}
+                                format="number"
+                                decimals={2}
+                                suffix={` ${unit}/hari`}
+                            />
+                        </p>
+                        <p className="mt-1 text-xs text-slate-600">
+                            Dihitung dari hari berjalan bulan ini
                         </p>
                     </div>
 
@@ -286,64 +454,111 @@ export default function UtilitiesIndex({
                             Estimasi Biaya Bulan Ini
                         </p>
                         <p className="mt-1.5 text-2xl font-bold tracking-tight text-teal-800">
-                            {formatRupiah(stats.estimated_monthly_cost)}
+                            <AnimatedNumber
+                                value={stats.estimated_monthly_cost}
+                                format="rupiah"
+                            />
                         </p>
+                        {stats.last_month_cost > 0 && (
+                            <p className="mt-1 text-xs text-slate-600">
+                                Bulan lalu: {formatRupiah(stats.last_month_cost)}
+                            </p>
+                        )}
                     </div>
                 </section>
 
-                {/* Monthly Bar Chart */}
+                {/* Recharts Monthly Usage & Cost Trend */}
                 <section className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6">
-                    <div className="flex flex-wrap items-baseline justify-between gap-2">
-                        <h2 className="text-base font-semibold text-slate-900">
-                            Tren Pemakaian{' '}
-                            {activeTab === 'water' ? 'Air' : 'Listrik'} 6 Bulan Terakhir ({unit})
-                        </h2>
-                        <span className="text-xs text-slate-600">
-                            Berdasarkan selisih pemakaian tercatat
-                        </span>
+                    <div className="flex flex-wrap items-start justify-between gap-2">
+                        <div>
+                            <h2 className="text-base font-semibold text-slate-900">
+                                Tren Pemakaian & Estimasi Biaya{' '}
+                                {activeTab === 'water' ? 'Air' : 'Listrik'} (6 Bulan)
+                            </h2>
+                            <p className="text-xs text-slate-600">
+                                {meterFilter
+                                    ? `Khusus meteran: ${meterFilter}`
+                                    : 'Gabungan seluruh meteran aktif'}
+                            </p>
+                        </div>
+                        <div className="flex items-center gap-3 text-xs text-slate-600">
+                            <span className="inline-flex items-center gap-1.5">
+                                <span
+                                    className="h-2.5 w-2.5 rounded-sm bg-teal-700"
+                                    aria-hidden="true"
+                                />
+                                Pemakaian ({unit})
+                            </span>
+                            <span className="inline-flex items-center gap-1.5">
+                                <span
+                                    className="h-2.5 w-2.5 rounded-full bg-amber-600"
+                                    aria-hidden="true"
+                                />
+                                Est. Biaya (Rp)
+                            </span>
+                        </div>
                     </div>
 
                     {!hasAnyTrendData ? (
-                        <div className="mt-4 rounded-xl border border-dashed border-slate-300 bg-slate-50 p-6 text-center text-sm text-slate-600">
+                        <div className="mt-4 flex h-52 items-center justify-center rounded-xl border border-dashed border-slate-300 bg-slate-50 p-6 text-center text-sm text-slate-600">
                             Belum ada data pemakaian untuk ditampilkan pada grafik 6 bulan terakhir.
                         </div>
                     ) : (
-                        <div className="mt-6 grid grid-cols-6 items-end gap-2 sm:gap-4">
-                            {monthlyTrend.map((month) => {
-                                const heightPct = Math.round(
-                                    (Number(month.usage) / maxTrendUsage) * 100,
-                                );
-                                return (
-                                    <div
-                                        key={month.key}
-                                        className="flex flex-col items-center"
-                                    >
-                                        <span className="mb-1.5 text-[11px] font-semibold text-slate-700 sm:text-xs">
-                                            {formatUnitValue(month.usage)}
-                                        </span>
-                                        <div className="flex h-36 w-full items-end justify-center rounded-lg bg-slate-100 p-1">
-                                            <div
-                                                className={`w-full max-w-[44px] rounded-md transition-all ${
-                                                    month.is_current
-                                                        ? 'bg-teal-700'
-                                                        : 'bg-slate-400'
-                                                }`}
-                                                style={{
-                                                    height: `${
-                                                        month.usage > 0
-                                                            ? Math.max(8, heightPct)
-                                                            : 0
-                                                    }%`,
-                                                }}
-                                                title={`${month.label}: ${formatUnitValue(month.usage)} ${unit} (${formatRupiah(month.cost)})`}
-                                            />
-                                        </div>
-                                        <span className="mt-2 text-[11px] font-medium text-slate-600 sm:text-xs">
-                                            {month.label}
-                                        </span>
-                                    </div>
-                                );
-                            })}
+                        <div className="mt-4 h-60 w-full">
+                            <ResponsiveContainer width="100%" height="100%">
+                                <ComposedChart
+                                    data={monthlyTrend}
+                                    margin={{ top: 8, right: 8, left: -12, bottom: 0 }}
+                                >
+                                    <CartesianGrid
+                                        strokeDasharray="3 3"
+                                        vertical={false}
+                                        stroke="#E2E8F0"
+                                    />
+                                    <XAxis
+                                        dataKey="label"
+                                        tick={{ fontSize: 11, fill: '#475569' }}
+                                        axisLine={false}
+                                        tickLine={false}
+                                    />
+                                    <YAxis
+                                        yAxisId="left"
+                                        tick={{ fontSize: 11, fill: '#64748B' }}
+                                        axisLine={false}
+                                        tickLine={false}
+                                        width={48}
+                                    />
+                                    <YAxis
+                                        yAxisId="right"
+                                        orientation="right"
+                                        tickFormatter={formatCompactRp}
+                                        tick={{ fontSize: 11, fill: '#B45309' }}
+                                        axisLine={false}
+                                        tickLine={false}
+                                        width={52}
+                                    />
+                                    <Tooltip
+                                        content={<UtilityChartTooltip unit={unit} />}
+                                    />
+                                    <Bar
+                                        yAxisId="left"
+                                        dataKey="usage"
+                                        name={`Pemakaian (${unit})`}
+                                        fill="#0F766E"
+                                        radius={[6, 6, 0, 0]}
+                                        maxBarSize={32}
+                                    />
+                                    <Line
+                                        yAxisId="right"
+                                        type="monotone"
+                                        dataKey="cost"
+                                        name="Estimasi Biaya"
+                                        stroke="#D97706"
+                                        strokeWidth={2.5}
+                                        dot={{ r: 4, fill: '#FFFFFF', strokeWidth: 2 }}
+                                    />
+                                </ComposedChart>
+                            </ResponsiveContainer>
                         </div>
                     )}
                 </section>
@@ -384,7 +599,8 @@ export default function UtilitiesIndex({
                                     <div className="min-w-0 space-y-1">
                                         <div className="flex flex-wrap items-center gap-2">
                                             <span className="text-sm font-semibold text-slate-900">
-                                                Stand: {formatUnitValue(item.reading_value)} {unit}
+                                                Stand: {formatUnitValue(item.reading_value)}{' '}
+                                                {unit}
                                             </span>
                                             {item.is_topup ? (
                                                 <span className="rounded-md border border-teal-200 bg-teal-50 px-2 py-0.5 text-xs font-semibold text-teal-900">
@@ -400,8 +616,8 @@ export default function UtilitiesIndex({
                                         </div>
 
                                         <p className="text-xs text-slate-600">
-                                            {formatDateId(item.reading_date)} · {item.meter_name} ·
-                                            oleh {item.recorded_by_name}
+                                            {formatDateId(item.reading_date)} ·{' '}
+                                            {item.meter_name} · oleh {item.recorded_by_name}
                                         </p>
 
                                         {item.note && (
@@ -482,14 +698,19 @@ export default function UtilitiesIndex({
                                 >
                                     Catat Stand Meteran
                                 </h2>
-                                {formDefault.last_reading_value !== null &&
-                                    formDefault.last_reading_value !== undefined && (
-                                        <p className="text-xs text-slate-600">
-                                            Stand terakhir:{' '}
-                                            {formatUnitValue(formDefault.last_reading_value)}{' '}
-                                            {formUnit} ({formatDateId(formDefault.last_reading_date)})
-                                        </p>
-                                    )}
+                                {matchedMeterSnapshot && (
+                                    <p className="text-xs text-slate-600">
+                                        Stand terakhir ({data.meter_name}):{' '}
+                                        {formatUnitValue(
+                                            matchedMeterSnapshot.last_reading_value,
+                                        )}{' '}
+                                        {formUnit} (
+                                        {formatDateId(
+                                            matchedMeterSnapshot.last_reading_date,
+                                        )}
+                                        )
+                                    </p>
+                                )}
                             </div>
                             <button
                                 type="button"
@@ -511,7 +732,7 @@ export default function UtilitiesIndex({
                                         key={opt.value}
                                         type="button"
                                         onClick={() => handleUtilityTypeChange(opt.value)}
-                                        className={`min-h-[44px] rounded-lg border px-3 py-2 text-sm font-semibold transition-colors ${
+                                        className={`min-h-[44px] rounded-xl border px-3 py-2 text-sm font-semibold transition-colors ${
                                             data.utility_type === opt.value
                                                 ? 'border-teal-700 bg-teal-50 text-teal-900'
                                                 : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
@@ -520,6 +741,60 @@ export default function UtilitiesIndex({
                                         {opt.label}
                                     </button>
                                 ))}
+                            </div>
+
+                            <div>
+                                <label
+                                    htmlFor="util-meter-name"
+                                    className="block text-sm font-medium text-slate-900"
+                                >
+                                    Nama Meteran
+                                </label>
+                                <input
+                                    id="util-meter-name"
+                                    list="utility-meter-suggestions"
+                                    type="text"
+                                    value={data.meter_name}
+                                    onChange={(e) => {
+                                        const val = e.target.value;
+                                        setData('meter_name', val);
+                                        const snap = typeSnapshots[val.trim()];
+                                        if (snap) {
+                                            setData((prev) => ({
+                                                ...prev,
+                                                meter_name: val,
+                                                reading_type:
+                                                    prev.utility_type === 'water'
+                                                        ? 'postpaid'
+                                                        : snap.reading_type ||
+                                                          prev.reading_type,
+                                                rate_per_unit:
+                                                    snap.rate_per_unit !== null
+                                                        ? String(
+                                                              Math.round(
+                                                                  Number(
+                                                                      snap.rate_per_unit,
+                                                                  ),
+                                                              ),
+                                                          )
+                                                        : prev.rate_per_unit,
+                                            }));
+                                        }
+                                    }}
+                                    placeholder="Contoh: Meteran Rumah Utama atau PDAM"
+                                    required
+                                    className="mt-1.5 block min-h-[44px] w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm text-slate-900 focus:border-teal-700 focus:outline-none focus:ring-2 focus:ring-teal-700/20"
+                                />
+                                <datalist id="utility-meter-suggestions">
+                                    {meterSuggestions.map((name) => (
+                                        <option key={name} value={name} />
+                                    ))}
+                                </datalist>
+                                {errors.meter_name && (
+                                    <p role="alert" className="mt-1 text-sm font-medium text-red-700">
+                                        {errors.meter_name}
+                                    </p>
+                                )}
                             </div>
 
                             {data.utility_type === 'electricity' && (
@@ -537,7 +812,7 @@ export default function UtilitiesIndex({
                                         ].map((opt) => (
                                             <label
                                                 key={opt.value}
-                                                className={`flex min-h-[44px] items-center gap-2 rounded-lg border px-3 py-2 text-sm font-medium ${
+                                                className={`flex min-h-[44px] items-center gap-2 rounded-xl border px-3 py-2 text-sm font-medium ${
                                                     data.reading_type === opt.value
                                                         ? 'border-teal-700 bg-teal-50 text-teal-900'
                                                         : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
@@ -579,7 +854,7 @@ export default function UtilitiesIndex({
                                                 Baru Isi Token
                                             </span>
                                             <span className="block text-xs text-teal-900">
-                                                Aktifkan jika baru mengisi token agar pemakaian dihitung 0 dan angka ini menjadi titik acuan baru.
+                                                Aktifkan saat mengisi token baru agar pemakaian dihitung 0 dan angka ini menjadi titik acuan baru.
                                             </span>
                                         </span>
                                     </label>
@@ -605,7 +880,7 @@ export default function UtilitiesIndex({
                                         }
                                         placeholder="Contoh: 1245.5"
                                         required
-                                        className="mt-1.5 block min-h-[48px] w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-base font-semibold text-slate-900 focus:border-teal-700 focus:outline-none focus:ring-2 focus:ring-teal-700/20"
+                                        className="mt-1.5 block min-h-[48px] w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-base font-semibold text-slate-900 focus:border-teal-700 focus:outline-none focus:ring-2 focus:ring-teal-700/20"
                                     />
                                     {errors.reading_value && (
                                         <p role="alert" className="mt-1 text-sm font-medium text-red-700">
@@ -629,35 +904,40 @@ export default function UtilitiesIndex({
                                             setData('reading_date', e.target.value)
                                         }
                                         required
-                                        className="mt-1.5 block min-h-[48px] w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-teal-700 focus:outline-none focus:ring-2 focus:ring-teal-700/20"
+                                        className="mt-1.5 block min-h-[48px] w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-teal-700 focus:outline-none focus:ring-2 focus:ring-teal-700/20"
                                     />
-                                    {errors.reading_date && (
-                                        <p role="alert" className="mt-1 text-sm font-medium text-red-700">
-                                            {errors.reading_date}
-                                        </p>
-                                    )}
                                 </div>
                             </div>
 
+                            {/* Live Calculator Preview */}
                             {livePreview && (
-                                <div className="rounded-xl border border-slate-200 bg-slate-50 p-3.5 text-xs">
+                                <div className="rounded-xl border border-teal-200 bg-teal-50/70 p-3.5 text-xs">
+                                    <p className="mb-1.5 font-semibold text-teal-950">
+                                        Kalkulator Pemakaian Real-Time
+                                    </p>
                                     <div className="flex items-center justify-between">
-                                        <span className="text-slate-600">
-                                            Perkiraan Pemakaian:
+                                        <span className="text-slate-700">
+                                            Selisih Pemakaian:
                                         </span>
-                                        <span className="font-semibold text-slate-900">
-                                            {formatUnitValue(livePreview.usage)} {formUnit}
+                                        <span className="font-bold text-slate-900">
+                                            {formatUnitValue(livePreview.usage)}{' '}
+                                            {formUnit}
                                         </span>
                                     </div>
                                     {livePreview.cost !== null && (
                                         <div className="mt-1 flex items-center justify-between">
-                                            <span className="text-slate-600">
-                                                Perkiraan Biaya:
+                                            <span className="text-slate-700">
+                                                Estimasi Biaya:
                                             </span>
-                                            <span className="font-semibold text-teal-800">
+                                            <span className="font-bold text-teal-800">
                                                 {formatRupiah(livePreview.cost)}
                                             </span>
                                         </div>
+                                    )}
+                                    {!livePreview.hasBaseline && (
+                                        <p className="mt-1 text-[11px] text-slate-600">
+                                            Pencatatan pertama untuk meteran ini akan menjadi titik acuan awal.
+                                        </p>
                                     )}
                                 </div>
                             )}
@@ -687,31 +967,30 @@ export default function UtilitiesIndex({
                                                 )
                                             }
                                             placeholder="1.445"
-                                            className="block min-h-[44px] w-full rounded-lg border border-slate-300 py-2 pl-11 pr-3.5 text-sm font-semibold text-slate-900 focus:border-teal-700 focus:outline-none focus:ring-2 focus:ring-teal-700/20"
+                                            className="block min-h-[44px] w-full rounded-xl border border-slate-300 py-2 pl-11 pr-3.5 text-sm font-semibold text-slate-900 focus:border-teal-700 focus:outline-none focus:ring-2 focus:ring-teal-700/20"
                                         />
                                     </div>
                                 </div>
 
                                 <div>
                                     <label
-                                        htmlFor="util-meter-name"
+                                        htmlFor="util-note"
                                         className="block text-sm font-medium text-slate-900"
                                     >
-                                        Nama Meteran
+                                        Catatan (Opsional)
                                     </label>
                                     <input
-                                        id="util-meter-name"
+                                        id="util-note"
                                         type="text"
-                                        value={data.meter_name}
-                                        onChange={(e) =>
-                                            setData('meter_name', e.target.value)
-                                        }
-                                        required
-                                        className="mt-1.5 block min-h-[44px] w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-teal-700 focus:outline-none focus:ring-2 focus:ring-teal-700/20"
+                                        value={data.note}
+                                        onChange={(e) => setData('note', e.target.value)}
+                                        placeholder="Contoh: Isi token Rp 200.000"
+                                        className="mt-1.5 block min-h-[44px] w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm text-slate-900 focus:border-teal-700 focus:outline-none focus:ring-2 focus:ring-teal-700/20"
                                     />
                                 </div>
                             </div>
 
+                            {/* Photo Upload + Pre-upload Preview */}
                             <div>
                                 <label
                                     htmlFor="util-photo"
@@ -719,16 +998,16 @@ export default function UtilitiesIndex({
                                 >
                                     Foto Meteran (Opsional)
                                 </label>
-                                <div className="mt-1.5 flex items-center gap-2">
+                                <div className="mt-1.5">
                                     <label
                                         htmlFor="util-photo"
-                                        className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-lg border border-dashed border-slate-300 bg-slate-50 px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100"
+                                        className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl border border-dashed border-slate-300 bg-slate-50 px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100"
                                     >
                                         <Camera className="h-4 w-4" aria-hidden="true" />
                                         <span className="truncate">
                                             {data.photo
                                                 ? data.photo.name
-                                                : 'Ambil / Pilih Foto Meteran'}
+                                                : 'Buka Kamera / Pilih Foto Meteran'}
                                         </span>
                                     </label>
                                     <input
@@ -742,6 +1021,35 @@ export default function UtilitiesIndex({
                                         className="sr-only"
                                     />
                                 </div>
+
+                                {localPhotoPreview && (
+                                    <div className="mt-2.5 flex items-center gap-3 rounded-xl border border-slate-200 bg-slate-50 p-2.5">
+                                        <img
+                                            src={localPhotoPreview}
+                                            alt="Pratinjau foto meteran sebelum diunggah"
+                                            width="72"
+                                            height="72"
+                                            className="h-16 w-16 rounded-lg object-cover"
+                                        />
+                                        <div className="min-w-0 flex-1">
+                                            <p className="truncate text-xs font-semibold text-slate-900">
+                                                {data.photo?.name}
+                                            </p>
+                                            <p className="text-[11px] text-slate-600">
+                                                Siap diunggah bersama catatan meteran
+                                            </p>
+                                        </div>
+                                        <button
+                                            type="button"
+                                            onClick={() => setData('photo', null)}
+                                            aria-label="Hapus foto terpilih"
+                                            className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-slate-600 hover:bg-slate-200"
+                                        >
+                                            <X className="h-4 w-4" aria-hidden="true" />
+                                        </button>
+                                    </div>
+                                )}
+
                                 {errors.photo && (
                                     <p role="alert" className="mt-1 text-sm font-medium text-red-700">
                                         {errors.photo}
@@ -749,35 +1057,96 @@ export default function UtilitiesIndex({
                                 )}
                             </div>
 
-                            <div>
-                                <label
-                                    htmlFor="util-note"
-                                    className="block text-sm font-medium text-slate-900"
-                                >
-                                    Catatan (Opsional)
-                                </label>
-                                <input
-                                    id="util-note"
-                                    type="text"
-                                    value={data.note}
-                                    onChange={(e) => setData('note', e.target.value)}
-                                    placeholder="Contoh: Isi token Rp 200.000"
-                                    className="mt-1.5 block min-h-[44px] w-full rounded-lg border border-slate-300 px-3.5 py-2 text-sm text-slate-900 focus:border-teal-700 focus:outline-none focus:ring-2 focus:ring-teal-700/20"
-                                />
-                            </div>
+                            {/* Optional Auto-Record as Financial Expense */}
+                            {wallets.length > 0 && expenseCategories.length > 0 && (
+                                <div className="rounded-xl border border-slate-200 bg-slate-50 p-3.5">
+                                    <label className="flex min-h-[36px] items-start gap-2.5 text-sm">
+                                        <input
+                                            type="checkbox"
+                                            checked={data.record_as_expense}
+                                            onChange={(e) =>
+                                                setData(
+                                                    'record_as_expense',
+                                                    e.target.checked,
+                                                )
+                                            }
+                                            className="mt-0.5 h-4 w-4 rounded border-slate-400 text-teal-700 focus:ring-teal-700"
+                                        />
+                                        <span>
+                                            <span className="block font-semibold text-slate-900">
+                                                Catat estimasi biaya sebagai transaksi pengeluaran
+                                            </span>
+                                            <span className="block text-xs text-slate-600">
+                                                Otomatis memotong saldo dompet terpilih jika estimasi biaya &gt; Rp 0.
+                                            </span>
+                                        </span>
+                                    </label>
+
+                                    {data.record_as_expense && (
+                                        <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
+                                            <div>
+                                                <label
+                                                    htmlFor="util-wallet"
+                                                    className="block text-xs font-medium text-slate-800"
+                                                >
+                                                    Dompet Pembayaran
+                                                </label>
+                                                <select
+                                                    id="util-wallet"
+                                                    value={data.wallet_id}
+                                                    onChange={(e) =>
+                                                        setData('wallet_id', e.target.value)
+                                                    }
+                                                    required
+                                                    className="mt-1 block min-h-[42px] w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900"
+                                                >
+                                                    {wallets.map((w) => (
+                                                        <option key={w.id} value={w.id}>
+                                                            {w.name} ({formatRupiah(w.current_balance)})
+                                                        </option>
+                                                    ))}
+                                                </select>
+                                            </div>
+                                            <div>
+                                                <label
+                                                    htmlFor="util-category"
+                                                    className="block text-xs font-medium text-slate-800"
+                                                >
+                                                    Kategori Pengeluaran
+                                                </label>
+                                                <select
+                                                    id="util-category"
+                                                    value={data.category_id}
+                                                    onChange={(e) =>
+                                                        setData('category_id', e.target.value)
+                                                    }
+                                                    required
+                                                    className="mt-1 block min-h-[42px] w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900"
+                                                >
+                                                    {expenseCategories.map((cat) => (
+                                                        <option key={cat.id} value={cat.id}>
+                                                            {cat.name}
+                                                        </option>
+                                                    ))}
+                                                </select>
+                                            </div>
+                                        </div>
+                                    )}
+                                </div>
+                            )}
 
                             <div className="flex flex-col-reverse gap-2 pt-2 sm:flex-row sm:justify-end">
                                 <button
                                     type="button"
                                     onClick={() => setModalOpen(false)}
-                                    className="inline-flex min-h-[44px] items-center justify-center rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+                                    className="inline-flex min-h-[44px] items-center justify-center rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
                                 >
                                     Batal
                                 </button>
                                 <button
                                     type="submit"
                                     disabled={processing}
-                                    className="inline-flex min-h-[44px] items-center justify-center rounded-lg bg-teal-700 px-5 py-2 text-sm font-semibold text-white hover:bg-teal-800 disabled:bg-slate-400"
+                                    className="inline-flex min-h-[44px] items-center justify-center rounded-xl bg-teal-700 px-5 py-2 text-sm font-semibold text-white hover:bg-teal-800 disabled:bg-slate-400"
                                 >
                                     {processing ? 'Menyimpan...' : 'Simpan Catatan'}
                                 </button>

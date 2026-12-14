@@ -4,10 +4,13 @@ namespace Tests\Feature;
 
 use App\Models\Category;
 use App\Models\Family;
+use App\Models\SavingGoal;
 use App\Models\Transaction;
 use App\Models\User;
 use App\Models\Wallet;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
 class CoreFinanceTest extends TestCase
@@ -253,5 +256,76 @@ class CoreFinanceTest extends TestCase
                 'is_active' => true,
             ])
             ->assertForbidden();
+    }
+
+    public function test_transaction_attachment_upload_filters_and_goal_sync_on_delete(): void
+    {
+        Storage::fake('public');
+
+        $setup = $this->createFamilySetup();
+        ['user' => $user, 'bank' => $bank, 'saving' => $saving, 'expenseFood' => $expenseFood] = $setup;
+
+        $file = UploadedFile::fake()->create('struk.jpg', 100, 'image/jpeg');
+
+        $this->actingAs($user)->post(route('transactions.store'), [
+            'type' => 'expense',
+            'wallet_id' => $bank->id,
+            'category_id' => $expenseFood->id,
+            'amount' => 125000,
+            'transaction_date' => '2026-12-10',
+            'note' => 'Struk supermarket',
+            'attachment' => $file,
+        ])->assertRedirect();
+
+        $trx = Transaction::where('note', 'Struk supermarket')->firstOrFail();
+        $this->assertNotNull($trx->attachment_path);
+        Storage::disk('public')->assertExists($trx->attachment_path);
+
+        // Filter by category and date range -> verifies filteredSummary
+        $this->actingAs($user)
+            ->get(route('transactions.index', [
+                'category_id' => $expenseFood->id,
+                'date_from' => '2026-12-01',
+                'date_to' => '2026-12-15',
+            ]))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->component('Finance/Transactions/Index')
+                ->where('filteredSummary.total_expense', 125000)
+                ->where('filteredSummary.count', 1)
+                ->whereNot('transactions.data.0.attachment_url', null)
+            );
+
+        // Goal-linked transaction delete recalculates saving_goals.current_amount
+        $goal = SavingGoal::create([
+            'family_id' => $user->family_id,
+            'title' => 'Dana Pendidikan',
+            'target_amount' => 1000000,
+            'current_amount' => 0,
+            'start_date' => '2026-12-01',
+            'status' => 'in_progress',
+        ]);
+
+        $this->actingAs($user)->post(route('saving-goals.contribute', $goal), [
+            'mode' => 'transfer',
+            'amount' => 400000,
+            'wallet_id' => $bank->id,
+            'destination_wallet_id' => $saving->id,
+            'transaction_date' => '2026-12-12',
+        ])->assertRedirect();
+
+        $this->assertEquals(400000.0, (float) $goal->fresh()->current_amount);
+
+        $goalTrx = Transaction::where('goal_id', $goal->id)->firstOrFail();
+        $this->actingAs($user)->delete(route('transactions.destroy', $goalTrx))
+            ->assertRedirect();
+
+        $this->assertEquals(0.0, (float) $goal->fresh()->current_amount);
+        $this->assertSame('in_progress', $goal->fresh()->status);
+
+        // Deleting receipt transaction removes attachment from storage
+        $oldPath = $trx->attachment_path;
+        $this->actingAs($user)->delete(route('transactions.destroy', $trx))->assertRedirect();
+        Storage::disk('public')->assertMissing($oldPath);
     }
 }

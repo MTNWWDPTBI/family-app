@@ -33,7 +33,7 @@ export default function Setup() {
             <header className="border-b border-slate-200 bg-white">
                 <div className="mx-auto flex max-w-lg items-center justify-between px-4 py-3 sm:px-6">
                     <span className="text-base font-semibold tracking-tight text-slate-900">
-                        Family App
+                        Family Apps
                     </span>
                     <Link
                         href={route('logout')}

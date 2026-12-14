@@ -1,17 +1,20 @@
+import OfflineBanner from '@/Components/OfflineBanner';
 import QuickAddTransactionDrawer from '@/Components/QuickAddTransactionDrawer';
-import { Link, usePage } from '@inertiajs/react';
+import SkeletonLoader from '@/Components/SkeletonLoader';
+import ToastNotification from '@/Components/ToastNotification';
+import { Link, router, usePage } from '@inertiajs/react';
+import { motion } from 'framer-motion';
 import {
     ArrowLeftRight,
     BarChart3,
     CalendarClock,
-    CheckCircle2,
     HeartPulse,
     Home,
     LogOut,
     PieChart,
     Plus,
+    Settings,
     Target,
-    User,
     Wallet,
     Zap,
 } from 'lucide-react';
@@ -23,12 +26,43 @@ export default function AuthenticatedLayout({ header, children }) {
     const family = auth.family;
 
     const [quickAddOpen, setQuickAddOpen] = useState(false);
+    const [toastMessage, setToastMessage] = useState('');
+    const [isNavigating, setIsNavigating] = useState(false);
+
+    useEffect(() => {
+        if (flash?.status) {
+            setToastMessage(flash.status);
+        }
+    }, [flash?.status]);
 
     useEffect(() => {
         const handleOpenQuickAdd = () => setQuickAddOpen(true);
         window.addEventListener('open-quick-add', handleOpenQuickAdd);
         return () =>
             window.removeEventListener('open-quick-add', handleOpenQuickAdd);
+    }, []);
+
+    useEffect(() => {
+        let timerId = null;
+
+        const removeStart = router.on('start', (event) => {
+            if (event.detail.visit.method !== 'get') return;
+            timerId = window.setTimeout(() => setIsNavigating(true), 180);
+        });
+
+        const removeFinish = router.on('finish', () => {
+            if (timerId) {
+                window.clearTimeout(timerId);
+                timerId = null;
+            }
+            setIsNavigating(false);
+        });
+
+        return () => {
+            if (timerId) window.clearTimeout(timerId);
+            removeStart();
+            removeFinish();
+        };
     }, []);
 
     const financeNavItems = [
@@ -79,17 +113,15 @@ export default function AuthenticatedLayout({ header, children }) {
         },
     ];
 
-    const isFinanceSubActive =
+    const isAnyFinanceActive =
         route().current('wallets.*') ||
         route().current('transactions.*') ||
-        route().current('summary.*');
-
-    const isPlanningActive =
+        route().current('summary.*') ||
         route().current('recurring-expenses.*') ||
         route().current('budgets.*') ||
         route().current('saving-goals.*');
 
-    // Mobile Bottom Navigation (<768px): 5 core hubs
+    // Mobile Bottom Navigation (< 768px): Dashboard, Keuangan, Listrik & Air, Kesehatan, Pengaturan Keluarga
     const mobileBottomNav = [
         {
             label: 'Dashboard',
@@ -98,19 +130,13 @@ export default function AuthenticatedLayout({ header, children }) {
             icon: Home,
         },
         {
-            label: 'Transaksi',
+            label: 'Keuangan',
             href: route('transactions.index'),
-            active: isFinanceSubActive,
-            icon: ArrowLeftRight,
+            active: isAnyFinanceActive,
+            icon: Wallet,
         },
         {
-            label: 'Anggaran',
-            href: route('budgets.index'),
-            active: isPlanningActive,
-            icon: PieChart,
-        },
-        {
-            label: 'Utilitas',
+            label: 'Listrik & Air',
             href: route('utilities.index'),
             active: route().current('utilities.*'),
             icon: Zap,
@@ -121,25 +147,54 @@ export default function AuthenticatedLayout({ header, children }) {
             active: route().current('health.*'),
             icon: HeartPulse,
         },
+        {
+            label: 'Keluarga',
+            href: route('family.settings'),
+            active:
+                route().current('family.settings') ||
+                route().current('profile.*'),
+            icon: Settings,
+        },
     ];
+
+    const userInitials = (user?.name || 'FA')
+        .split(' ')
+        .slice(0, 2)
+        .map((part) => part[0]?.toUpperCase() || '')
+        .join('');
 
     return (
         <div className="min-h-screen bg-slate-50 text-slate-900">
+            <OfflineBanner />
+            <ToastNotification
+                message={toastMessage}
+                type="success"
+                onClose={() => setToastMessage('')}
+            />
+
             {/* Desktop Sidebar (>= 768px) */}
             <aside className="hidden md:fixed md:inset-y-0 md:left-0 md:z-30 md:flex md:w-64 md:flex-col md:border-r md:border-slate-200 md:bg-white">
                 <div className="border-b border-slate-200 px-5 py-5">
                     <Link
                         href={route('dashboard')}
-                        className="block focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-700"
+                        className="flex items-center gap-3 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-700"
                     >
-                        <span className="text-base font-semibold tracking-tight text-slate-900">
-                            Family App
+                        <span
+                            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-teal-700 text-sm font-bold text-white"
+                            aria-hidden="true"
+                        >
+                            FA
                         </span>
-                        {family && (
-                            <span className="mt-0.5 block truncate text-xs text-slate-600">
-                                {family.name}
+                        <span className="min-w-0">
+                            <span className="block truncate text-base font-bold tracking-tight text-slate-900">
+                                Family Apps
                             </span>
-                        )}
+                            {family && (
+                                <span className="block truncate text-xs font-medium text-teal-800">
+                                    {family.name}
+                                </span>
+                            )}
+                        </span>
                     </Link>
                 </div>
 
@@ -157,28 +212,40 @@ export default function AuthenticatedLayout({ header, children }) {
                                 key={item.label}
                                 href={item.href}
                                 aria-current={item.active ? 'page' : undefined}
-                                className={`flex min-h-[44px] items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-700 ${
+                                className={`relative flex min-h-[44px] items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-700 ${
                                     item.active
-                                        ? 'bg-teal-50 font-semibold text-teal-900 ring-1 ring-inset ring-teal-200'
+                                        ? 'font-semibold text-teal-900'
                                         : 'text-slate-700 hover:bg-slate-100'
                                 }`}
                             >
+                                {item.active && (
+                                    <motion.span
+                                        layoutId="sidebar-active-indicator"
+                                        transition={{
+                                            type: 'spring',
+                                            stiffness: 380,
+                                            damping: 32,
+                                        }}
+                                        className="absolute inset-0 rounded-xl bg-teal-50 ring-1 ring-inset ring-teal-200"
+                                        aria-hidden="true"
+                                    />
+                                )}
                                 <Icon
-                                    className={`h-4 w-4 shrink-0 ${
+                                    className={`relative z-10 h-4 w-4 shrink-0 ${
                                         item.active
                                             ? 'text-teal-700'
                                             : 'text-slate-500'
                                     }`}
                                     aria-hidden="true"
                                 />
-                                <span>{item.label}</span>
+                                <span className="relative z-10">{item.label}</span>
                             </Link>
                         );
                     })}
 
                     <div className="pt-4">
                         <p className="px-3 pb-2 text-xs font-semibold uppercase tracking-wider text-slate-500">
-                            Anggaran & Target
+                            Perencanaan
                         </p>
                         {planningNavItems.map((item) => {
                             const Icon = item.icon;
@@ -187,21 +254,33 @@ export default function AuthenticatedLayout({ header, children }) {
                                     key={item.label}
                                     href={item.href}
                                     aria-current={item.active ? 'page' : undefined}
-                                    className={`flex min-h-[44px] items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-700 ${
+                                    className={`relative flex min-h-[44px] items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-700 ${
                                         item.active
-                                            ? 'bg-teal-50 font-semibold text-teal-900 ring-1 ring-inset ring-teal-200'
+                                            ? 'font-semibold text-teal-900'
                                             : 'text-slate-700 hover:bg-slate-100'
                                     }`}
                                 >
+                                    {item.active && (
+                                        <motion.span
+                                            layoutId="sidebar-active-indicator"
+                                            transition={{
+                                                type: 'spring',
+                                                stiffness: 380,
+                                                damping: 32,
+                                            }}
+                                            className="absolute inset-0 rounded-xl bg-teal-50 ring-1 ring-inset ring-teal-200"
+                                            aria-hidden="true"
+                                        />
+                                    )}
                                     <Icon
-                                        className={`h-4 w-4 shrink-0 ${
+                                        className={`relative z-10 h-4 w-4 shrink-0 ${
                                             item.active
                                                 ? 'text-teal-700'
                                                 : 'text-slate-500'
                                         }`}
                                         aria-hidden="true"
                                     />
-                                    <span>{item.label}</span>
+                                    <span className="relative z-10">{item.label}</span>
                                 </Link>
                             );
                         })}
@@ -211,92 +290,128 @@ export default function AuthenticatedLayout({ header, children }) {
                         <p className="px-3 pb-2 text-xs font-semibold uppercase tracking-wider text-slate-500">
                             Rumah Tangga
                         </p>
-                        <Link
-                            href={route('utilities.index')}
-                            aria-current={
-                                route().current('utilities.*') ? 'page' : undefined
-                            }
-                            className={`flex min-h-[44px] items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-700 ${
-                                route().current('utilities.*')
-                                    ? 'bg-teal-50 font-semibold text-teal-900 ring-1 ring-inset ring-teal-200'
-                                    : 'text-slate-700 hover:bg-slate-100'
-                            }`}
-                        >
-                            <Zap
-                                className={`h-4 w-4 shrink-0 ${
-                                    route().current('utilities.*')
-                                        ? 'text-teal-700'
-                                        : 'text-slate-500'
-                                }`}
-                                aria-hidden="true"
-                            />
-                            <span>Utilitas (Listrik & Air)</span>
-                        </Link>
-                        <Link
-                            href={route('health.index')}
-                            aria-current={
-                                route().current('health.*') ? 'page' : undefined
-                            }
-                            className={`flex min-h-[44px] items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-700 ${
-                                route().current('health.*')
-                                    ? 'bg-teal-50 font-semibold text-teal-900 ring-1 ring-inset ring-teal-200'
-                                    : 'text-slate-700 hover:bg-slate-100'
-                            }`}
-                        >
-                            <HeartPulse
-                                className={`h-4 w-4 shrink-0 ${
-                                    route().current('health.*')
-                                        ? 'text-teal-700'
-                                        : 'text-slate-500'
-                                }`}
-                                aria-hidden="true"
-                            />
-                            <span>Kesehatan & Berat</span>
-                        </Link>
+                        {[
+                            {
+                                label: 'Listrik & Air',
+                                href: route('utilities.index'),
+                                active: route().current('utilities.*'),
+                                icon: Zap,
+                            },
+                            {
+                                label: 'Kesehatan',
+                                href: route('health.index'),
+                                active: route().current('health.*'),
+                                icon: HeartPulse,
+                            },
+                        ].map((item) => {
+                            const Icon = item.icon;
+                            return (
+                                <Link
+                                    key={item.label}
+                                    href={item.href}
+                                    aria-current={item.active ? 'page' : undefined}
+                                    className={`relative flex min-h-[44px] items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-700 ${
+                                        item.active
+                                            ? 'font-semibold text-teal-900'
+                                            : 'text-slate-700 hover:bg-slate-100'
+                                    }`}
+                                >
+                                    {item.active && (
+                                        <motion.span
+                                            layoutId="sidebar-active-indicator"
+                                            transition={{
+                                                type: 'spring',
+                                                stiffness: 380,
+                                                damping: 32,
+                                            }}
+                                            className="absolute inset-0 rounded-xl bg-teal-50 ring-1 ring-inset ring-teal-200"
+                                            aria-hidden="true"
+                                        />
+                                    )}
+                                    <Icon
+                                        className={`relative z-10 h-4 w-4 shrink-0 ${
+                                            item.active
+                                                ? 'text-teal-700'
+                                                : 'text-slate-500'
+                                        }`}
+                                        aria-hidden="true"
+                                    />
+                                    <span className="relative z-10">{item.label}</span>
+                                </Link>
+                            );
+                        })}
                     </div>
 
                     <div className="pt-4">
                         <p className="px-3 pb-2 text-xs font-semibold uppercase tracking-wider text-slate-500">
-                            Akun
+                            Pengaturan
                         </p>
                         <Link
-                            href={route('profile.edit')}
+                            href={route('family.settings')}
                             aria-current={
-                                route().current('profile.*') ? 'page' : undefined
-                            }
-                            className={`flex min-h-[44px] items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-700 ${
+                                route().current('family.settings') ||
                                 route().current('profile.*')
-                                    ? 'bg-teal-50 font-semibold text-teal-900 ring-1 ring-inset ring-teal-200'
+                                    ? 'page'
+                                    : undefined
+                            }
+                            className={`relative flex min-h-[44px] items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-700 ${
+                                route().current('family.settings') ||
+                                route().current('profile.*')
+                                    ? 'font-semibold text-teal-900'
                                     : 'text-slate-700 hover:bg-slate-100'
                             }`}
                         >
-                            <User
-                                className={`h-4 w-4 shrink-0 ${
+                            {(route().current('family.settings') ||
+                                route().current('profile.*')) && (
+                                <motion.span
+                                    layoutId="sidebar-active-indicator"
+                                    transition={{
+                                        type: 'spring',
+                                        stiffness: 380,
+                                        damping: 32,
+                                    }}
+                                    className="absolute inset-0 rounded-xl bg-teal-50 ring-1 ring-inset ring-teal-200"
+                                    aria-hidden="true"
+                                />
+                            )}
+                            <Settings
+                                className={`relative z-10 h-4 w-4 shrink-0 ${
+                                    route().current('family.settings') ||
                                     route().current('profile.*')
                                         ? 'text-teal-700'
                                         : 'text-slate-500'
                                 }`}
                                 aria-hidden="true"
                             />
-                            <span>Profil & Keluarga</span>
+                            <span className="relative z-10">
+                                Pengaturan Keluarga
+                            </span>
                         </Link>
                     </div>
                 </nav>
 
                 <div className="border-t border-slate-200 p-4">
-                    <div className="mb-3 px-1">
-                        <p className="truncate text-sm font-medium text-slate-900">
-                            {user.name}
-                        </p>
-                        <p className="truncate text-xs text-slate-600">
-                            {user.email}
-                        </p>
+                    <div className="mb-3 flex items-center gap-3 px-1">
+                        <span
+                            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-slate-100 text-xs font-bold text-slate-700"
+                            aria-hidden="true"
+                        >
+                            {userInitials}
+                        </span>
+                        <div className="min-w-0">
+                            <p className="truncate text-sm font-semibold text-slate-900">
+                                {user.name}
+                            </p>
+                            <p className="truncate text-xs text-slate-600">
+                                {user.email}
+                            </p>
+                        </div>
                     </div>
                     <Link
                         href={route('logout')}
                         method="post"
                         as="button"
-                        className="flex min-h-[44px] w-full items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-700"
+                        className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl border border-slate-200 px-3 py-2 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-700"
                     >
                         <LogOut className="h-4 w-4" aria-hidden="true" />
                         <span>Keluar</span>
@@ -307,23 +422,31 @@ export default function AuthenticatedLayout({ header, children }) {
             {/* Mobile Top Header (< 768px) */}
             <header className="sticky top-0 z-20 border-b border-slate-200 bg-white md:hidden">
                 <div className="flex h-14 items-center justify-between px-4">
-                    <Link href={route('dashboard')} className="min-w-0">
-                        <span className="block truncate text-base font-semibold text-slate-900">
-                            {family ? family.name : 'Family App'}
-                        </span>
-                    </Link>
                     <Link
-                        href={route('profile.edit')}
-                        aria-label="Profil dan Keluarga"
-                        className={`inline-flex min-h-[44px] items-center gap-1.5 rounded-lg px-3 text-sm font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-700 ${
-                            route().current('profile.*')
-                                ? 'bg-teal-50 text-teal-900'
-                                : 'text-slate-700 hover:bg-slate-100'
-                        }`}
+                        href={route('dashboard')}
+                        className="flex min-w-0 items-center gap-2.5"
                     >
-                        <User className="h-4 w-4" aria-hidden="true" />
-                        <span>Profil</span>
+                        <span
+                            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-teal-700 text-xs font-bold text-white"
+                            aria-hidden="true"
+                        >
+                            FA
+                        </span>
+                        <div className="min-w-0">
+                            <span className="block truncate text-sm font-bold leading-tight text-slate-900">
+                                Family Apps
+                            </span>
+                            {family && (
+                                <span className="block truncate text-[11px] font-medium text-teal-800">
+                                    {family.name}
+                                </span>
+                            )}
+                        </div>
                     </Link>
+
+                    <span className="truncate text-xs font-medium text-slate-600">
+                        {user.name}
+                    </span>
                 </div>
             </header>
 
@@ -338,34 +461,32 @@ export default function AuthenticatedLayout({ header, children }) {
                 )}
 
                 <main className="mx-auto max-w-5xl px-4 py-5 pb-28 sm:px-6 md:pb-12 lg:px-8 lg:py-8">
-                    {flash?.status && (
-                        <div
-                            role="status"
-                            className="mb-5 flex items-center gap-2.5 rounded-xl border border-teal-200 bg-teal-50 px-4 py-3 text-sm font-medium text-teal-900"
-                        >
-                            <CheckCircle2
-                                className="h-4 w-4 shrink-0 text-teal-700"
-                                aria-hidden="true"
-                            />
-                            <span>{flash.status}</span>
-                        </div>
+                    {isNavigating ? (
+                        <SkeletonLoader
+                            variant="page"
+                            rows={4}
+                            label="Memuat halaman..."
+                        />
+                    ) : (
+                        children
                     )}
-
-                    {children}
                 </main>
             </div>
 
-            {/* Global Floating Quick-Add Button */}
+            {/* Global Floating Action Button (FAB) `+` */}
             {quickAdd && (
-                <button
+                <motion.button
                     type="button"
+                    whileTap={{ scale: 0.94 }}
                     onClick={() => setQuickAddOpen(true)}
-                    aria-label="Catat transaksi baru"
-                    className="fixed bottom-20 right-4 z-30 inline-flex min-h-[52px] items-center gap-2 rounded-full bg-teal-700 px-5 py-3 text-sm font-semibold text-white shadow-lg transition-colors hover:bg-teal-800 active:bg-teal-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-700 md:bottom-8 md:right-8"
+                    aria-label="Buka menu aksi cepat"
+                    className="fixed bottom-20 right-4 z-30 inline-flex h-14 w-14 items-center justify-center rounded-full bg-teal-700 text-white shadow-lg transition-colors hover:bg-teal-800 active:bg-teal-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-700 md:bottom-8 md:right-8 md:h-auto md:w-auto md:gap-2 md:px-5 md:py-3.5"
                 >
-                    <Plus className="h-5 w-5" aria-hidden="true" />
-                    <span>Catat</span>
-                </button>
+                    <Plus className="h-6 w-6 md:h-5 md:w-5" aria-hidden="true" />
+                    <span className="hidden text-sm font-semibold md:inline">
+                        Catat Cepat
+                    </span>
+                </motion.button>
             )}
 
             {/* Mobile Bottom Navigation (< 768px) */}
@@ -381,12 +502,18 @@ export default function AuthenticatedLayout({ header, children }) {
                                 key={item.label}
                                 href={item.href}
                                 aria-current={item.active ? 'page' : undefined}
-                                className={`flex min-h-[56px] flex-col items-center justify-center gap-1 px-1 py-2 text-[11px] font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-teal-700 ${
+                                className={`relative flex min-h-[58px] flex-col items-center justify-center gap-1 px-1 py-2 text-[10px] font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-teal-700 ${
                                     item.active
                                         ? 'font-semibold text-teal-800'
                                         : 'text-slate-600 hover:text-slate-900'
                                 }`}
                             >
+                                {item.active && (
+                                    <span
+                                        className="absolute top-0 h-0.5 w-8 rounded-full bg-teal-700"
+                                        aria-hidden="true"
+                                    />
+                                )}
                                 <Icon
                                     className={`h-5 w-5 ${
                                         item.active
@@ -395,7 +522,7 @@ export default function AuthenticatedLayout({ header, children }) {
                                     }`}
                                     aria-hidden="true"
                                 />
-                                <span>{item.label}</span>
+                                <span className="truncate">{item.label}</span>
                             </Link>
                         );
                     })}

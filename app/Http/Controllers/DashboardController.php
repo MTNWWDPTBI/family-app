@@ -17,32 +17,73 @@ use Inertia\Response;
 
 class DashboardController extends Controller
 {
+    private const MONTHS_SHORT_ID = [
+        1 => 'Jan',
+        2 => 'Feb',
+        3 => 'Mar',
+        4 => 'Apr',
+        5 => 'Mei',
+        6 => 'Jun',
+        7 => 'Jul',
+        8 => 'Agu',
+        9 => 'Sep',
+        10 => 'Okt',
+        11 => 'Nov',
+        12 => 'Des',
+    ];
+
     public function index(Request $request): Response
     {
         $familyId = (int) $request->user()->family_id;
         $today = Carbon::today();
-        $startOfMonth = $today->copy()->startOfMonth()->format('Y-m-d');
-        $endOfMonth = $today->copy()->endOfMonth()->format('Y-m-d');
 
-        // 1. Finance Overview (excluding transfers from income/expense)
-        $netWorth = round((float) Wallet::forFamily($familyId)
+        $selectedMonth = (int) $request->query('month', $today->month);
+        $selectedYear = (int) $request->query('year', $today->year);
+
+        if ($selectedMonth < 1 || $selectedMonth > 12) {
+            $selectedMonth = $today->month;
+        }
+        if ($selectedYear < 2000 || $selectedYear > 2100) {
+            $selectedYear = $today->year;
+        }
+
+        $periodStart = Carbon::create($selectedYear, $selectedMonth, 1)->startOfDay();
+        $periodEnd = $periodStart->copy()->endOfMonth();
+        $startStr = $periodStart->format('Y-m-d');
+        $endStr = $periodEnd->format('Y-m-d');
+
+        // 1. Active Wallets & Combined Balance
+        $wallets = Wallet::forFamily($familyId)
             ->where('is_active', true)
-            ->sum('current_balance'), 2);
+            ->orderByDesc('current_balance')
+            ->orderBy('name')
+            ->get(['id', 'name', 'type', 'current_balance', 'owner_user_id'])
+            ->map(fn (Wallet $w) => [
+                'id' => $w->id,
+                'name' => $w->name,
+                'type' => $w->type,
+                'is_shared' => $w->owner_user_id === null,
+                'current_balance' => round((float) $w->current_balance, 2),
+            ])
+            ->values();
 
+        $netWorth = round((float) $wallets->sum('current_balance'), 2);
+
+        // 2. Selected Month Income & Expense (excluding transfer)
         $monthlyIncome = round((float) Transaction::forFamily($familyId)
             ->where('type', 'income')
-            ->whereBetween('transaction_date', [$startOfMonth, $endOfMonth])
+            ->whereBetween('transaction_date', [$startStr, $endStr])
             ->sum('amount'), 2);
 
         $monthlyExpense = round((float) Transaction::forFamily($familyId)
             ->where('type', 'expense')
-            ->whereBetween('transaction_date', [$startOfMonth, $endOfMonth])
+            ->whereBetween('transaction_date', [$startStr, $endStr])
             ->sum('amount'), 2);
 
-        // 2. Main Budget Summary for current month
+        // 3. Budget Summary for selected month
         $monthBudgets = Budget::forFamily($familyId)
-            ->where('period_month', $today->month)
-            ->where('period_year', $today->year)
+            ->where('period_month', $selectedMonth)
+            ->where('period_year', $selectedYear)
             ->get(['category_id', 'amount_limit']);
 
         $budgetTotalLimit = round((float) $monthBudgets->sum('amount_limit'), 2);
@@ -52,7 +93,7 @@ class DashboardController extends Controller
             ? round((float) Transaction::forFamily($familyId)
                 ->where('type', 'expense')
                 ->whereIn('category_id', $budgetedCategoryIds)
-                ->whereBetween('transaction_date', [$startOfMonth, $endOfMonth])
+                ->whereBetween('transaction_date', [$startStr, $endStr])
                 ->sum('amount'), 2)
             : 0.0;
 
@@ -61,27 +102,75 @@ class DashboardController extends Controller
             ? round(($budgetTotalSpent / $budgetTotalLimit) * 100, 1)
             : 0.0;
 
-        // 3. Upcoming 3 Recurring Expenses
-        $upcomingBills = RecurringExpense::forFamily($familyId)
-            ->with('wallet:id,name')
+        // 4. Donut Chart: Expense Breakdown by Category for selected month
+        $expenseRows = Transaction::forFamily($familyId)
+            ->where('type', 'expense')
+            ->whereBetween('transaction_date', [$startStr, $endStr])
+            ->with('category:id,name,color')
+            ->get(['id', 'category_id', 'amount']);
+
+        $expenseByCategory = $expenseRows
+            ->groupBy('category_id')
+            ->map(function ($group) use ($monthlyExpense): array {
+                $first = $group->first();
+                $total = round((float) $group->sum('amount'), 2);
+
+                return [
+                    'category_id' => $first->category_id,
+                    'name' => $first->category?->name ?? 'Tanpa Kategori',
+                    'color' => $first->category?->color ?? '#475569',
+                    'value' => $total,
+                    'percentage' => $monthlyExpense > 0
+                        ? round(($total / $monthlyExpense) * 100, 1)
+                        : 0.0,
+                    'count' => $group->count(),
+                ];
+            })
+            ->sortByDesc('value')
+            ->values();
+
+        // 5. Bar Chart: 6-Month Income vs Expense Trend (ending at selected month)
+        $trendStart = $periodStart->copy()->subMonths(5)->startOfMonth();
+        $trendRows = Transaction::forFamily($familyId)
+            ->whereIn('type', ['income', 'expense'])
+            ->whereBetween('transaction_date', [$trendStart->format('Y-m-d'), $endStr])
+            ->get(['type', 'amount', 'transaction_date']);
+
+        $groupedTrend = $trendRows->groupBy(fn (Transaction $t) => $t->transaction_date->format('Y-m'));
+
+        $sixMonthTrend = [];
+        for ($i = 5; $i >= 0; $i--) {
+            $cursor = $periodStart->copy()->subMonths($i);
+            $key = $cursor->format('Y-m');
+            $group = $groupedTrend->get($key);
+
+            $sixMonthTrend[] = [
+                'key' => $key,
+                'label' => self::MONTHS_SHORT_ID[$cursor->month].' '.$cursor->format('y'),
+                'income' => $group ? round((float) $group->where('type', 'income')->sum('amount'), 2) : 0.0,
+                'expense' => $group ? round((float) $group->where('type', 'expense')->sum('amount'), 2) : 0.0,
+            ];
+        }
+
+        // 6. Recurring Bills Due within 7 days or Overdue
+        $dueThreshold = $today->copy()->addDays(7)->format('Y-m-d');
+        $dueBills = RecurringExpense::forFamily($familyId)
+            ->where('next_due_date', '<=', $dueThreshold)
+            ->with(['wallet:id,name', 'category:id,name'])
             ->orderBy('next_due_date')
             ->orderBy('title')
-            ->limit(3)
             ->get()
             ->map(function (RecurringExpense $item) use ($today): array {
                 $daysDiff = (int) $today->diffInDays($item->next_due_date->copy()->startOfDay(), false);
 
                 if ($daysDiff < 0) {
                     $status = 'overdue';
-                    $statusLabel = 'Lewat Jatuh Tempo';
+                    $statusLabel = 'Lewat '.abs($daysDiff).' hari';
                 } elseif ($daysDiff === 0) {
                     $status = 'due_today';
-                    $statusLabel = 'Hari Ini';
-                } elseif ($daysDiff <= 3) {
-                    $status = 'due_soon';
-                    $statusLabel = 'H-'.$daysDiff;
+                    $statusLabel = 'Jatuh Tempo Hari Ini';
                 } else {
-                    $status = 'upcoming';
+                    $status = 'due_soon';
                     $statusLabel = 'H-'.$daysDiff;
                 }
 
@@ -89,15 +178,17 @@ class DashboardController extends Controller
                     'id' => $item->id,
                     'title' => $item->title,
                     'amount' => round((float) $item->amount, 2),
+                    'frequency' => $item->frequency,
                     'next_due_date' => $item->next_due_date->format('Y-m-d'),
                     'wallet_name' => $item->wallet?->name ?? '-',
+                    'category_name' => $item->category?->name ?? '-',
                     'status' => $status,
                     'status_label' => $statusLabel,
                 ];
             })
             ->values();
 
-        // 4. Active Saving Goals (top 3)
+        // 7. Active Saving Goals (top 3)
         $activeGoals = SavingGoal::forFamily($familyId)
             ->where('status', 'in_progress')
             ->orderByRaw('CASE WHEN deadline_date IS NULL THEN 1 ELSE 0 END')
@@ -121,26 +212,39 @@ class DashboardController extends Controller
             })
             ->values();
 
-        // 5. Current Month Utilities Summary (Electricity & Water)
-        $utilityRows = UtilityReading::forFamily($familyId)
-            ->whereBetween('reading_date', [$startOfMonth, $endOfMonth])
+        // 8. Utilities Summary (selected month + latest reading)
+        $utilityMonthRows = UtilityReading::forFamily($familyId)
+            ->whereBetween('reading_date', [$startStr, $endStr])
             ->get(['utility_type', 'usage_diff', 'estimated_cost']);
 
-        $electricityRows = $utilityRows->where('utility_type', 'electricity');
-        $waterRows = $utilityRows->where('utility_type', 'water');
+        $latestElectricity = UtilityReading::forFamily($familyId)
+            ->where('utility_type', 'electricity')
+            ->orderByDesc('reading_date')
+            ->orderByDesc('id')
+            ->first(['reading_value', 'reading_date']);
+
+        $latestWater = UtilityReading::forFamily($familyId)
+            ->where('utility_type', 'water')
+            ->orderByDesc('reading_date')
+            ->orderByDesc('id')
+            ->first(['reading_value', 'reading_date']);
 
         $utilitySummary = [
             'electricity' => [
-                'usage' => round((float) $electricityRows->sum('usage_diff'), 2),
-                'cost' => round((float) $electricityRows->sum('estimated_cost'), 2),
+                'usage' => round((float) $utilityMonthRows->where('utility_type', 'electricity')->sum('usage_diff'), 2),
+                'cost' => round((float) $utilityMonthRows->where('utility_type', 'electricity')->sum('estimated_cost'), 2),
+                'latest_stand' => $latestElectricity ? round((float) $latestElectricity->reading_value, 2) : null,
+                'latest_date' => $latestElectricity?->reading_date?->format('Y-m-d'),
             ],
             'water' => [
-                'usage' => round((float) $waterRows->sum('usage_diff'), 2),
-                'cost' => round((float) $waterRows->sum('estimated_cost'), 2),
+                'usage' => round((float) $utilityMonthRows->where('utility_type', 'water')->sum('usage_diff'), 2),
+                'cost' => round((float) $utilityMonthRows->where('utility_type', 'water')->sum('estimated_cost'), 2),
+                'latest_stand' => $latestWater ? round((float) $latestWater->reading_value, 2) : null,
+                'latest_date' => $latestWater?->reading_date?->format('Y-m-d'),
             ],
         ];
 
-        // 6. Latest Weight per Family Member
+        // 9. Latest Weight & BMI per Family Member
         $members = FamilyMember::forFamily($familyId)
             ->orderBy('id')
             ->get();
@@ -184,13 +288,14 @@ class DashboardController extends Controller
                 'age_label' => $ageLabel,
                 'latest_weight_kg' => $log ? round((float) $log->weight_kg, 2) : null,
                 'latest_weight_date' => $log?->log_date?->format('Y-m-d'),
-                'target_weight_kg' => $member->target_weight_kg !== null ? round((float) $member->target_weight_kg, 2) : null,
+                'bmi' => $bmiVal,
                 'bmi_label' => $bmiLabel,
             ];
         })->values();
 
-        // 7. Recent 5 Transactions
+        // 10. Recent 5 Transactions in selected month
         $recentTransactions = Transaction::forFamily($familyId)
+            ->whereBetween('transaction_date', [$startStr, $endStr])
             ->with(['user:id,name', 'wallet:id,name', 'destinationWallet:id,name', 'category:id,name'])
             ->orderByDesc('transaction_date')
             ->orderByDesc('id')
@@ -210,6 +315,11 @@ class DashboardController extends Controller
             ->values();
 
         return Inertia::render('Dashboard', [
+            'filters' => [
+                'month' => $selectedMonth,
+                'year' => $selectedYear,
+            ],
+            'wallets' => $wallets,
             'overview' => [
                 'net_worth' => $netWorth,
                 'monthly_income' => $monthlyIncome,
@@ -223,7 +333,9 @@ class DashboardController extends Controller
                 'remaining' => $budgetRemaining,
                 'percentage' => $budgetPercentage,
             ],
-            'upcomingBills' => $upcomingBills,
+            'expenseByCategory' => $expenseByCategory,
+            'sixMonthTrend' => $sixMonthTrend,
+            'dueBills' => $dueBills,
             'activeGoals' => $activeGoals,
             'utilitySummary' => $utilitySummary,
             'memberWeights' => $memberWeights,

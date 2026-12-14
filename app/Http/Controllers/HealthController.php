@@ -45,6 +45,7 @@ class HealthController extends Controller
         $activeProfile = null;
         $weightSeries = [];
         $heightSeries = [];
+        $bmiSeries = [];
         $logs = [];
 
         if ($selectedMember) {
@@ -115,6 +116,21 @@ class HealthController extends Controller
                 ])
                 ->all();
 
+            $bmiSeries = HealthLog::forFamily($familyId)
+                ->where('member_id', $selectedMember->id)
+                ->whereNotNull('bmi')
+                ->orderByDesc('log_date')
+                ->orderByDesc('id')
+                ->limit(15)
+                ->get(['log_date', 'bmi'])
+                ->reverse()
+                ->values()
+                ->map(fn (HealthLog $row) => [
+                    'date' => $row->log_date->format('Y-m-d'),
+                    'value' => round((float) $row->bmi, 1),
+                ])
+                ->all();
+
             $logsQuery = HealthLog::forFamily($familyId)
                 ->where('member_id', $selectedMember->id)
                 ->orderByDesc('log_date')
@@ -156,6 +172,7 @@ class HealthController extends Controller
             'conditionFilter' => $conditionFilter,
             'weightSeries' => $weightSeries,
             'heightSeries' => $heightSeries,
+            'bmiSeries' => $bmiSeries,
             'logs' => $logs,
         ]);
     }
@@ -383,13 +400,13 @@ class HealthController extends Controller
     private function resolveAdultBmiCategory(float $bmi): array
     {
         if ($bmi < 18.5) {
-            return ['label' => 'Kurus', 'status' => 'underweight'];
+            return ['label' => 'Berat Kurang', 'status' => 'underweight'];
         }
         if ($bmi < 25.0) {
-            return ['label' => 'Ideal', 'status' => 'normal'];
+            return ['label' => 'Normal / Ideal', 'status' => 'normal'];
         }
         if ($bmi < 30.0) {
-            return ['label' => 'Berlebih', 'status' => 'overweight'];
+            return ['label' => 'Berat Berlebih', 'status' => 'overweight'];
         }
 
         return ['label' => 'Obesitas', 'status' => 'obese'];

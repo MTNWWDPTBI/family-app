@@ -1,11 +1,11 @@
 import '../css/app.css';
 
-
 import { createInertiaApp } from '@inertiajs/react';
+import { MotionConfig } from 'framer-motion';
 import { resolvePageComponent } from 'laravel-vite-plugin/inertia-helpers';
 import { createRoot } from 'react-dom/client';
 
-const appName = import.meta.env.VITE_APP_NAME || 'Laravel';
+const appName = import.meta.env.VITE_APP_NAME || 'Family Apps';
 
 createInertiaApp({
     title: (title) => `${title} - ${appName}`,
@@ -17,9 +17,19 @@ createInertiaApp({
     setup({ el, App, props }) {
         const root = createRoot(el);
 
-        root.render(<App {...props} />);
+        root.render(
+            <MotionConfig reducedMotion="user">
+                <App {...props} />
+            </MotionConfig>,
+        );
     },
     progress: {
-        color: '#4B5563',
+        color: '#0F766E',
     },
 });
+
+if ('serviceWorker' in navigator && import.meta.env.PROD) {
+    window.addEventListener('load', () => {
+        navigator.serviceWorker.register('/sw.js').catch(() => {});
+    });
+}

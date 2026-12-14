@@ -57,15 +57,15 @@ class BudgetController extends Controller
             $remaining = round($limit - $spent, 2);
             $percentage = $limit > 0 ? round(($spent / $limit) * 100, 1) : 0.0;
 
-            if ($percentage >= 100) {
+            if ($percentage > 90) {
                 $status = 'danger';
-                $statusLabel = 'Melebihi Batas';
-            } elseif ($percentage >= 75) {
+                $statusLabel = $percentage >= 100 ? 'Melebihi Batas' : 'Kritis (>90%)';
+            } elseif ($percentage >= 70) {
                 $status = 'warning';
-                $statusLabel = 'Mendekati Batas';
+                $statusLabel = 'Waspada (70%-90%)';
             } else {
                 $status = 'safe';
-                $statusLabel = 'Aman';
+                $statusLabel = 'Aman (<70%)';
             }
 
             return [

@@ -7,7 +7,7 @@ import {
     stripNonDigits,
 } from '@/utils/format';
 import { Head, router, useForm } from '@inertiajs/react';
-import { Pencil, Plus, Trash2, X } from 'lucide-react';
+import { AlertTriangle, Pencil, Plus, Trash2, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 
 const STATUS_BADGE = {
@@ -181,15 +181,15 @@ export default function BudgetsIndex({ filters, budgets, categories, summary }) 
                         <div className="flex flex-wrap items-center gap-3 text-xs text-slate-600">
                             <span className="inline-flex items-center gap-1.5">
                                 <span className="h-2.5 w-2.5 rounded-full bg-emerald-600" aria-hidden="true" />
-                                Aman (&lt;75%)
+                                Aman (&lt;70%)
                             </span>
                             <span className="inline-flex items-center gap-1.5">
                                 <span className="h-2.5 w-2.5 rounded-full bg-amber-500" aria-hidden="true" />
-                                Waspada (75%-99%)
+                                Waspada (70%-90%)
                             </span>
                             <span className="inline-flex items-center gap-1.5">
                                 <span className="h-2.5 w-2.5 rounded-full bg-rose-600" aria-hidden="true" />
-                                Melebihi (&gt;=100%)
+                                Peringatan (&gt;90%)
                             </span>
                         </div>
                     </div>
@@ -259,11 +259,19 @@ export default function BudgetsIndex({ filters, budgets, categories, summary }) 
                                             {budget.category_name}
                                         </h2>
                                         <span
-                                            className={`mt-1.5 inline-flex items-center rounded-md border px-2 py-0.5 text-xs font-semibold ${
+                                            className={`mt-1.5 inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-xs font-semibold ${
                                                 STATUS_BADGE[budget.status]
                                             }`}
                                         >
-                                            {budget.status_label} ({budget.percentage}%)
+                                            {budget.status === 'danger' && (
+                                                <AlertTriangle
+                                                    className="h-3.5 w-3.5 shrink-0"
+                                                    aria-hidden="true"
+                                                />
+                                            )}
+                                            <span>
+                                                {budget.status_label} ({budget.percentage}%)
+                                            </span>
                                         </span>
                                     </div>
 

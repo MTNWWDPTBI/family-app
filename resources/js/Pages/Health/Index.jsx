@@ -1,4 +1,5 @@
-import HealthLineChart from '@/Components/HealthLineChart';
+import BmiGauge from '@/Components/BmiGauge';
+import HealthTrendsChart from '@/Components/HealthTrendsChart';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
 import { formatDateId, todayIso } from '@/utils/format';
 import { Head, router, useForm, usePage } from '@inertiajs/react';
@@ -16,21 +17,21 @@ import { useEffect, useMemo, useState } from 'react';
 
 const CONDITION_META = {
     routine_check: {
-        label: 'Timbang Rutin',
+        label: 'Pemeriksaan Rutin',
         style: 'border-teal-200 bg-teal-50 text-teal-900',
     },
     sick: {
-        label: 'Sakit / Gejala',
+        label: 'Sedang Sakit',
         style: 'border-rose-200 bg-rose-50 text-rose-800',
     },
     checkup: {
-        label: 'Kontrol / Imunisasi',
+        label: 'Kontrol Dokter',
         style: 'border-sky-200 bg-sky-50 text-sky-900',
     },
 };
 
 const BMI_STYLES = {
-    underweight: 'border-amber-200 bg-amber-50 text-amber-900',
+    underweight: 'border-sky-200 bg-sky-50 text-sky-900',
     normal: 'border-emerald-200 bg-emerald-50 text-emerald-800',
     overweight: 'border-amber-300 bg-amber-50 text-amber-900',
     obese: 'border-rose-200 bg-rose-50 text-rose-800',
@@ -42,6 +43,7 @@ export default function HealthIndex({
     conditionFilter,
     weightSeries,
     heightSeries,
+    bmiSeries = [],
     logs,
 }) {
     const { errors: pageErrors } = usePage().props;
@@ -192,7 +194,13 @@ export default function HealthIndex({
         logForm.post(route('health.logs.store'), {
             preserveScroll: true,
             onSuccess: () => {
-                logForm.reset('weight_kg', 'height_cm', 'blood_pressure', 'body_temp', 'notes');
+                logForm.reset(
+                    'weight_kg',
+                    'height_cm',
+                    'blood_pressure',
+                    'body_temp',
+                    'notes',
+                );
                 setLogModalOpen(false);
             },
         });
@@ -220,22 +228,12 @@ export default function HealthIndex({
         if (Number.isNaN(w) || Number.isNaN(h) || w <= 0 || h <= 0) {
             return null;
         }
-        return (w / ((h / 100) ** 2)).toFixed(1);
-    }, [logForm.data.weight_kg, logForm.data.height_cm, activeProfile?.effective_height_cm]);
-
-    const targetDiffText = useMemo(() => {
-        if (!activeProfile || activeProfile.weight_diff_to_target === null) {
-            return null;
-        }
-        const diff = Number(activeProfile.weight_diff_to_target);
-        if (Math.abs(diff) < 0.05) {
-            return 'Target berat badan tercapai';
-        }
-        if (diff > 0) {
-            return `${diff.toFixed(1)} kg menuju turun ke target`;
-        }
-        return `${Math.abs(diff).toFixed(1)} kg menuju naik ke target`;
-    }, [activeProfile]);
+        return Number((w / ((h / 100) ** 2)).toFixed(1));
+    }, [
+        logForm.data.weight_kg,
+        logForm.data.height_cm,
+        activeProfile?.effective_height_cm,
+    ]);
 
     return (
         <AuthenticatedLayout
@@ -243,17 +241,17 @@ export default function HealthIndex({
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                     <div>
                         <h1 className="text-xl font-semibold tracking-tight text-slate-900">
-                            Kesehatan & Berat Badan
+                            Kesehatan & Pertumbuhan Keluarga
                         </h1>
                         <p className="mt-0.5 text-sm text-slate-600">
-                            Pantau tumbuh kembang anak, berat badan, BMI, dan riwayat medis keluarga.
+                            Pantau berat badan, tinggi anak, gauge BMI otomatis, dan riwayat medis keluarga.
                         </p>
                     </div>
                     <div className="flex flex-wrap gap-2">
                         <button
                             type="button"
                             onClick={openCreateMemberModal}
-                            className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm font-medium text-slate-800 hover:bg-slate-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-700"
+                            className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm font-medium text-slate-800 hover:bg-slate-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-700"
                         >
                             <UserPlus className="h-4 w-4" aria-hidden="true" />
                             <span>Tambah Anggota</span>
@@ -262,7 +260,7 @@ export default function HealthIndex({
                             <button
                                 type="button"
                                 onClick={openLogModal}
-                                className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-lg bg-teal-700 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-teal-800 active:bg-teal-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-700"
+                                className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl bg-teal-700 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-teal-800 active:bg-teal-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-700"
                             >
                                 <Plus className="h-4 w-4" aria-hidden="true" />
                                 <span>Catat Kesehatan</span>
@@ -284,9 +282,9 @@ export default function HealthIndex({
                     </div>
                 )}
 
-                {/* Member Selector Tabs */}
+                {/* Member Card Switcher */}
                 <section aria-label="Pilih anggota keluarga">
-                    <div className="flex gap-2 overflow-x-auto pb-1">
+                    <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
                         {members.map((member) => {
                             const active = activeProfile?.id === member.id;
                             return (
@@ -295,24 +293,44 @@ export default function HealthIndex({
                                     type="button"
                                     onClick={() => selectMember(member.id)}
                                     aria-pressed={active}
-                                    className={`inline-flex min-h-[44px] shrink-0 items-center gap-2 rounded-xl border px-4 py-2 text-sm font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-700 ${
+                                    className={`flex min-h-[72px] flex-col justify-between rounded-2xl border p-3.5 text-left transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-700 ${
                                         active
-                                            ? 'border-teal-700 bg-teal-700 text-white'
-                                            : 'border-slate-200 bg-white text-slate-800 hover:bg-slate-50'
+                                            ? 'border-teal-700 bg-teal-700 text-white shadow-sm'
+                                            : 'border-slate-200 bg-white text-slate-900 hover:border-teal-300 hover:bg-slate-50'
                                     }`}
                                 >
-                                    <span>{member.name}</span>
-                                    {member.age_label && (
-                                        <span
-                                            className={`rounded-md px-1.5 py-0.5 text-xs font-medium ${
-                                                active
-                                                    ? 'bg-teal-800 text-teal-50'
-                                                    : 'bg-slate-100 text-slate-600'
-                                            }`}
-                                        >
-                                            {member.age_label}
+                                    <div className="flex items-center justify-between gap-2">
+                                        <span className="truncate text-sm font-semibold">
+                                            {member.name}
                                         </span>
-                                    )}
+                                        {member.age_label && (
+                                            <span
+                                                className={`shrink-0 rounded-md px-1.5 py-0.5 text-[11px] font-medium ${
+                                                    active
+                                                        ? 'bg-teal-800 text-teal-50'
+                                                        : 'bg-slate-100 text-slate-600'
+                                                }`}
+                                            >
+                                                {member.age_label}
+                                            </span>
+                                        )}
+                                    </div>
+                                    <p
+                                        className={`mt-1.5 text-xs ${
+                                            active
+                                                ? 'text-teal-50'
+                                                : 'text-slate-600'
+                                        }`}
+                                    >
+                                        TB:{' '}
+                                        {member.height_cm !== null
+                                            ? `${member.height_cm} cm`
+                                            : '-'}{' '}
+                                        · Target:{' '}
+                                        {member.target_weight_kg !== null
+                                            ? `${member.target_weight_kg} kg`
+                                            : '-'}
+                                    </p>
                                 </button>
                             );
                         })}
@@ -330,7 +348,7 @@ export default function HealthIndex({
                         <button
                             type="button"
                             onClick={openCreateMemberModal}
-                            className="mt-4 inline-flex min-h-[44px] items-center gap-2 rounded-lg bg-teal-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-teal-800"
+                            className="mt-4 inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-teal-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-teal-800"
                         >
                             <UserPlus className="h-4 w-4" aria-hidden="true" />
                             <span>Tambah Anggota Pertama</span>
@@ -338,7 +356,7 @@ export default function HealthIndex({
                     </section>
                 ) : (
                     <>
-                        {/* Active Member Summary Card */}
+                        {/* Active Member Summary Card + Visual BMI Gauge */}
                         <section className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6">
                             <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                                 <div>
@@ -361,8 +379,10 @@ export default function HealthIndex({
                                 <div className="flex items-center gap-1.5">
                                     <button
                                         type="button"
-                                        onClick={() => openEditMemberModal(activeProfile)}
-                                        className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-700"
+                                        onClick={() =>
+                                            openEditMemberModal(activeProfile)
+                                        }
+                                        className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-slate-200 px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-700"
                                     >
                                         <Pencil className="h-4 w-4" aria-hidden="true" />
                                         <span>Edit Profil</span>
@@ -370,103 +390,84 @@ export default function HealthIndex({
                                     {!activeProfile.is_current_user && (
                                         <button
                                             type="button"
-                                            onClick={() => handleDeleteMember(activeProfile)}
+                                            onClick={() =>
+                                                handleDeleteMember(activeProfile)
+                                            }
                                             aria-label={`Hapus profil ${activeProfile.name}`}
-                                            className="inline-flex h-11 w-11 items-center justify-center rounded-lg border border-slate-200 text-red-700 hover:bg-red-50"
+                                            className="inline-flex h-11 w-11 items-center justify-center rounded-xl border border-slate-200 text-red-700 hover:bg-red-50"
                                         >
-                                            <Trash2 className="h-4 w-4" aria-hidden="true" />
+                                            <Trash2
+                                                className="h-4 w-4"
+                                                aria-hidden="true"
+                                            />
                                         </button>
                                     )}
                                 </div>
                             </div>
 
-                            <div className="mt-5 grid grid-cols-1 gap-3 border-t border-slate-200 pt-5 sm:grid-cols-3">
-                                <div className="rounded-xl bg-slate-50 p-4">
-                                    <p className="text-xs font-medium text-slate-600">
-                                        Berat Badan Terkini
-                                    </p>
-                                    <p className="mt-1 text-2xl font-bold text-slate-900">
-                                        {activeProfile.latest_weight_kg !== null
-                                            ? `${activeProfile.latest_weight_kg} kg`
-                                            : '-'}
-                                    </p>
-                                    {targetDiffText && (
-                                        <p className="mt-1 text-xs font-medium text-teal-800">
-                                            {targetDiffText}
-                                        </p>
-                                    )}
-                                </div>
-
-                                <div className="rounded-xl bg-slate-50 p-4">
-                                    <p className="text-xs font-medium text-slate-600">
-                                        Tinggi Badan Terkini
-                                    </p>
-                                    <p className="mt-1 text-2xl font-bold text-slate-900">
-                                        {activeProfile.effective_height_cm !== null
-                                            ? `${activeProfile.effective_height_cm} cm`
-                                            : '-'}
-                                    </p>
-                                    <p className="mt-1 text-xs text-slate-600">
-                                        Otomatis terupdate saat catat tinggi baru
-                                    </p>
-                                </div>
-
-                                <div className="rounded-xl bg-slate-50 p-4">
-                                    <div className="flex items-center justify-between gap-2">
+                            <div className="mt-5 grid grid-cols-1 gap-4 border-t border-slate-200 pt-5 lg:grid-cols-3">
+                                <div className="grid grid-cols-2 gap-3 lg:col-span-1 lg:grid-cols-1">
+                                    <div className="rounded-xl bg-slate-50 p-4">
                                         <p className="text-xs font-medium text-slate-600">
-                                            Indeks Massa Tubuh (BMI)
+                                            Berat Badan Terkini
                                         </p>
-                                        {activeProfile.bmi_category && (
-                                            <span
-                                                className={`rounded-md border px-2 py-0.5 text-xs font-semibold ${
-                                                    BMI_STYLES[
-                                                        activeProfile.bmi_category.status
-                                                    ]
-                                                }`}
-                                            >
-                                                {activeProfile.bmi_category.label}
-                                            </span>
+                                        <p className="mt-1 text-2xl font-bold text-slate-900">
+                                            {activeProfile.latest_weight_kg !== null
+                                                ? `${activeProfile.latest_weight_kg} kg`
+                                                : '-'}
+                                        </p>
+                                        {activeProfile.latest_weight_date && (
+                                            <p className="mt-0.5 text-xs text-slate-600">
+                                                {formatDateId(
+                                                    activeProfile.latest_weight_date,
+                                                )}
+                                            </p>
                                         )}
                                     </div>
-                                    <p className="mt-1 text-2xl font-bold text-slate-900">
-                                        {activeProfile.bmi !== null
-                                            ? activeProfile.bmi
-                                            : '-'}
-                                    </p>
-                                    <p className="mt-1 text-xs text-slate-600">
-                                        {activeProfile.is_child
-                                            ? 'Kategori BMI dewasa tidak berlaku untuk anak (<18 thn)'
-                                            : 'Berdasarkan berat & tinggi terkini'}
-                                    </p>
+
+                                    <div className="rounded-xl bg-slate-50 p-4">
+                                        <p className="text-xs font-medium text-slate-600">
+                                            Tinggi Badan Terkini
+                                        </p>
+                                        <p className="mt-1 text-2xl font-bold text-slate-900">
+                                            {activeProfile.effective_height_cm !== null
+                                                ? `${activeProfile.effective_height_cm} cm`
+                                                : '-'}
+                                        </p>
+                                        <p className="mt-0.5 text-xs text-slate-600">
+                                            Diperbarui otomatis saat catat tinggi
+                                        </p>
+                                    </div>
+                                </div>
+
+                                <div className="lg:col-span-2">
+                                    {activeProfile.bmi !== null ? (
+                                        <BmiGauge
+                                            bmi={activeProfile.bmi}
+                                            weightKg={activeProfile.latest_weight_kg}
+                                            targetWeightKg={
+                                                activeProfile.target_weight_kg
+                                            }
+                                            isChild={activeProfile.is_child}
+                                        />
+                                    ) : (
+                                        <div className="flex h-full items-center justify-center rounded-xl border border-dashed border-slate-300 bg-slate-50 p-6 text-center text-sm text-slate-600">
+                                            Isi berat badan & tinggi badan untuk menampilkan Gauge BMI otomatis dan progres target berat badan.
+                                        </div>
+                                    )}
                                 </div>
                             </div>
                         </section>
 
-                        {/* Charts */}
-                        <div
-                            className={`grid grid-cols-1 gap-4 ${
-                                activeProfile.is_child || heightSeries.length >= 2
-                                    ? 'lg:grid-cols-2'
-                                    : ''
-                            }`}
-                        >
-                            <HealthLineChart
-                                title={`Perkembangan Berat Badan ${activeProfile.name} (kg)`}
-                                unit="kg"
-                                series={weightSeries}
-                                targetValue={activeProfile.target_weight_kg}
-                                strokeColor="#0F766E"
-                            />
-
-                            {(activeProfile.is_child || heightSeries.length >= 2) && (
-                                <HealthLineChart
-                                    title={`Perkembangan Tinggi Badan ${activeProfile.name} (cm)`}
-                                    unit="cm"
-                                    series={heightSeries}
-                                    strokeColor="#0284C7"
-                                />
-                            )}
-                        </div>
+                        {/* Recharts Health Trends */}
+                        <HealthTrendsChart
+                            memberName={activeProfile.name}
+                            isChild={activeProfile.is_child}
+                            targetWeightKg={activeProfile.target_weight_kg}
+                            weightSeries={weightSeries}
+                            heightSeries={heightSeries}
+                            bmiSeries={bmiSeries}
+                        />
 
                         {/* Medical & Health Timeline */}
                         <section className="rounded-2xl border border-slate-200 bg-white">
@@ -478,9 +479,12 @@ export default function HealthIndex({
                                 <div className="flex flex-wrap gap-1.5">
                                     {[
                                         { value: 'all', label: 'Semua' },
-                                        { value: 'routine_check', label: 'Timbang Rutin' },
-                                        { value: 'sick', label: 'Sakit / Gejala' },
-                                        { value: 'checkup', label: 'Kontrol / Imunisasi' },
+                                        {
+                                            value: 'routine_check',
+                                            label: 'Pemeriksaan Rutin',
+                                        },
+                                        { value: 'sick', label: 'Sedang Sakit' },
+                                        { value: 'checkup', label: 'Kontrol Dokter' },
                                     ].map((tab) => {
                                         const active = conditionFilter === tab.value;
                                         return (
@@ -509,12 +513,12 @@ export default function HealthIndex({
                                         Belum ada riwayat kesehatan
                                     </p>
                                     <p className="mt-1 text-sm text-slate-600">
-                                        Catat penimbangan rutin, gejala sakit/demam, atau jadwal kontrol dokter untuk {activeProfile.name}.
+                                        Catat pemeriksaan rutin, keluhan sakit, atau jadwal kontrol dokter untuk {activeProfile.name}.
                                     </p>
                                     <button
                                         type="button"
                                         onClick={openLogModal}
-                                        className="mt-4 inline-flex min-h-[44px] items-center gap-2 rounded-lg bg-teal-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-teal-800"
+                                        className="mt-4 inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-teal-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-teal-800"
                                     >
                                         <Plus className="h-4 w-4" aria-hidden="true" />
                                         <span>Catat Kesehatan Sekarang</span>
@@ -661,7 +665,7 @@ export default function HealthIndex({
                                     }
                                     placeholder="Contoh: Adik Rafi"
                                     required
-                                    className="mt-1.5 block min-h-[44px] w-full rounded-lg border border-slate-300 px-3.5 py-2 text-sm text-slate-900 focus:border-teal-700 focus:outline-none focus:ring-2 focus:ring-teal-700/20"
+                                    className="mt-1.5 block min-h-[44px] w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm text-slate-900 focus:border-teal-700 focus:outline-none focus:ring-2 focus:ring-teal-700/20"
                                 />
                                 {memberForm.errors.name && (
                                     <p role="alert" className="mt-1 text-sm font-medium text-red-700">
@@ -688,7 +692,7 @@ export default function HealthIndex({
                                                 e.target.value,
                                             )
                                         }
-                                        className="mt-1.5 block min-h-[44px] w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-teal-700 focus:outline-none focus:ring-2 focus:ring-teal-700/20"
+                                        className="mt-1.5 block min-h-[44px] w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-teal-700 focus:outline-none focus:ring-2 focus:ring-teal-700/20"
                                     />
                                     {memberForm.errors.birth_date && (
                                         <p role="alert" className="mt-1 text-sm font-medium text-red-700">
@@ -710,7 +714,7 @@ export default function HealthIndex({
                                         onChange={(e) =>
                                             memberForm.setData('gender', e.target.value)
                                         }
-                                        className="mt-1.5 block min-h-[44px] w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-teal-700 focus:outline-none focus:ring-2 focus:ring-teal-700/20"
+                                        className="mt-1.5 block min-h-[44px] w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-teal-700 focus:outline-none focus:ring-2 focus:ring-teal-700/20"
                                     >
                                         <option value="male">Laki-laki</option>
                                         <option value="female">Perempuan</option>
@@ -741,7 +745,7 @@ export default function HealthIndex({
                                             )
                                         }
                                         placeholder="Contoh: 168"
-                                        className="mt-1.5 block min-h-[44px] w-full rounded-lg border border-slate-300 px-3.5 py-2 text-sm text-slate-900 focus:border-teal-700 focus:outline-none focus:ring-2 focus:ring-teal-700/20"
+                                        className="mt-1.5 block min-h-[44px] w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm text-slate-900 focus:border-teal-700 focus:outline-none focus:ring-2 focus:ring-teal-700/20"
                                     />
                                 </div>
 
@@ -767,7 +771,7 @@ export default function HealthIndex({
                                             )
                                         }
                                         placeholder="Opsional"
-                                        className="mt-1.5 block min-h-[44px] w-full rounded-lg border border-slate-300 px-3.5 py-2 text-sm text-slate-900 focus:border-teal-700 focus:outline-none focus:ring-2 focus:ring-teal-700/20"
+                                        className="mt-1.5 block min-h-[44px] w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm text-slate-900 focus:border-teal-700 focus:outline-none focus:ring-2 focus:ring-teal-700/20"
                                     />
                                 </div>
                             </div>
@@ -776,14 +780,14 @@ export default function HealthIndex({
                                 <button
                                     type="button"
                                     onClick={() => setMemberModalOpen(false)}
-                                    className="inline-flex min-h-[44px] items-center justify-center rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+                                    className="inline-flex min-h-[44px] items-center justify-center rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
                                 >
                                     Batal
                                 </button>
                                 <button
                                     type="submit"
                                     disabled={memberForm.processing}
-                                    className="inline-flex min-h-[44px] items-center justify-center rounded-lg bg-teal-700 px-5 py-2 text-sm font-semibold text-white hover:bg-teal-800 disabled:bg-slate-400"
+                                    className="inline-flex min-h-[44px] items-center justify-center rounded-xl bg-teal-700 px-5 py-2 text-sm font-semibold text-white hover:bg-teal-800 disabled:bg-slate-400"
                                 >
                                     {memberForm.processing
                                         ? 'Menyimpan...'
@@ -797,7 +801,7 @@ export default function HealthIndex({
                 </div>
             )}
 
-            {/* Modal Quick Health Log */}
+            {/* Modal Quick Health Log with Live BMI Gauge */}
             {logModalOpen && activeProfile && (
                 <div
                     className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/50 sm:items-center sm:p-4"
@@ -820,7 +824,7 @@ export default function HealthIndex({
                                     Catat Kesehatan: {activeProfile.name}
                                 </h2>
                                 <p className="text-xs text-slate-600">
-                                    Isi kolom yang diperlukan saja sesuai kondisi.
+                                    Isi kolom yang diperlukan; tinggi badan otomatis memperbarui profil.
                                 </p>
                             </div>
                             <button
@@ -836,13 +840,16 @@ export default function HealthIndex({
                         <form onSubmit={handleLogSubmit} className="space-y-4">
                             <fieldset>
                                 <legend className="block text-sm font-medium text-slate-900">
-                                    Jenis Catatan
+                                    Jenis Kondisi
                                 </legend>
                                 <div className="mt-1.5 grid grid-cols-3 gap-1.5">
                                     {[
-                                        { value: 'routine_check', label: 'Timbang Rutin' },
-                                        { value: 'sick', label: 'Sakit / Gejala' },
-                                        { value: 'checkup', label: 'Kontrol / Imunisasi' },
+                                        {
+                                            value: 'routine_check',
+                                            label: 'Pemeriksaan Rutin',
+                                        },
+                                        { value: 'sick', label: 'Sedang Sakit' },
+                                        { value: 'checkup', label: 'Kontrol Dokter' },
                                     ].map((opt) => (
                                         <button
                                             key={opt.value}
@@ -853,7 +860,7 @@ export default function HealthIndex({
                                                     opt.value,
                                                 )
                                             }
-                                            className={`min-h-[44px] rounded-lg border px-2 py-2 text-xs font-semibold transition-colors ${
+                                            className={`min-h-[44px] rounded-xl border px-2 py-2 text-xs font-semibold transition-colors ${
                                                 logForm.data.condition_type === opt.value
                                                     ? 'border-teal-700 bg-teal-700 text-white'
                                                     : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
@@ -881,7 +888,7 @@ export default function HealthIndex({
                                             logForm.setData('log_date', e.target.value)
                                         }
                                         required
-                                        className="mt-1.5 block min-h-[44px] w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-teal-700 focus:outline-none focus:ring-2 focus:ring-teal-700/20"
+                                        className="mt-1.5 block min-h-[44px] w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-teal-700 focus:outline-none focus:ring-2 focus:ring-teal-700/20"
                                     />
                                 </div>
 
@@ -904,7 +911,7 @@ export default function HealthIndex({
                                             logForm.setData('weight_kg', e.target.value)
                                         }
                                         placeholder="Contoh: 64.5"
-                                        className="mt-1.5 block min-h-[44px] w-full rounded-lg border border-slate-300 px-3.5 py-2 text-sm font-semibold text-slate-900 focus:border-teal-700 focus:outline-none focus:ring-2 focus:ring-teal-700/20"
+                                        className="mt-1.5 block min-h-[44px] w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm font-semibold text-slate-900 focus:border-teal-700 focus:outline-none focus:ring-2 focus:ring-teal-700/20"
                                     />
                                     {logForm.errors.weight_kg && (
                                         <p role="alert" className="mt-1 text-sm font-medium text-red-700">
@@ -914,10 +921,15 @@ export default function HealthIndex({
                                 </div>
                             </div>
 
-                            {liveBmiPreview && (
-                                <p className="rounded-lg bg-slate-50 px-3 py-2 text-xs font-medium text-slate-700">
-                                    Perkiraan BMI: <span className="font-bold text-teal-800">{liveBmiPreview}</span>
-                                </p>
+                            {/* Live BMI Visual Gauge */}
+                            {liveBmiPreview !== null && (
+                                <BmiGauge
+                                    bmi={liveBmiPreview}
+                                    weightKg={logForm.data.weight_kg}
+                                    targetWeightKg={activeProfile.target_weight_kg}
+                                    isChild={activeProfile.is_child}
+                                    compact
+                                />
                             )}
 
                             <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
@@ -944,7 +956,7 @@ export default function HealthIndex({
                                                 ? String(activeProfile.effective_height_cm)
                                                 : 'Opsional'
                                         }
-                                        className="mt-1.5 block min-h-[44px] w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-teal-700 focus:outline-none focus:ring-2 focus:ring-teal-700/20"
+                                        className="mt-1.5 block min-h-[44px] w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-teal-700 focus:outline-none focus:ring-2 focus:ring-teal-700/20"
                                     />
                                 </div>
 
@@ -966,7 +978,7 @@ export default function HealthIndex({
                                             )
                                         }
                                         placeholder="120/80"
-                                        className="mt-1.5 block min-h-[44px] w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-teal-700 focus:outline-none focus:ring-2 focus:ring-teal-700/20"
+                                        className="mt-1.5 block min-h-[44px] w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-teal-700 focus:outline-none focus:ring-2 focus:ring-teal-700/20"
                                     />
                                 </div>
 
@@ -989,7 +1001,7 @@ export default function HealthIndex({
                                             logForm.setData('body_temp', e.target.value)
                                         }
                                         placeholder="36.5"
-                                        className="mt-1.5 block min-h-[44px] w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-teal-700 focus:outline-none focus:ring-2 focus:ring-teal-700/20"
+                                        className="mt-1.5 block min-h-[44px] w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-teal-700 focus:outline-none focus:ring-2 focus:ring-teal-700/20"
                                     />
                                 </div>
                             </div>
@@ -1009,7 +1021,7 @@ export default function HealthIndex({
                                         logForm.setData('notes', e.target.value)
                                     }
                                     placeholder="Contoh: Demam malam 38.2°C, diberikan parasetamol sirup 5ml"
-                                    className="mt-1.5 block w-full rounded-lg border border-slate-300 px-3.5 py-2 text-sm text-slate-900 focus:border-teal-700 focus:outline-none focus:ring-2 focus:ring-teal-700/20"
+                                    className="mt-1.5 block w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm text-slate-900 focus:border-teal-700 focus:outline-none focus:ring-2 focus:ring-teal-700/20"
                                 />
                             </div>
 
@@ -1017,14 +1029,14 @@ export default function HealthIndex({
                                 <button
                                     type="button"
                                     onClick={() => setLogModalOpen(false)}
-                                    className="inline-flex min-h-[44px] items-center justify-center rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+                                    className="inline-flex min-h-[44px] items-center justify-center rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
                                 >
                                     Batal
                                 </button>
                                 <button
                                     type="submit"
                                     disabled={logForm.processing}
-                                    className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-lg bg-teal-700 px-5 py-2 text-sm font-semibold text-white hover:bg-teal-800 disabled:bg-slate-400"
+                                    className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl bg-teal-700 px-5 py-2 text-sm font-semibold text-white hover:bg-teal-800 disabled:bg-slate-400"
                                 >
                                     <Stethoscope className="h-4 w-4" aria-hidden="true" />
                                     <span>

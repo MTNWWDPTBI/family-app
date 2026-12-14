@@ -21,7 +21,7 @@ class DashboardTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_dashboard_aggregates_all_family_widgets_with_strict_family_isolation(): void
+    public function test_dashboard_aggregates_all_family_widgets_charts_and_due_bills(): void
     {
         Carbon::setTestNow(Carbon::create(2026, 12, 14));
 
@@ -67,6 +67,7 @@ class DashboardTest extends TestCase
             'transaction_date' => '2026-12-10',
         ]);
 
+        // Due within 7 days (should appear in dueBills)
         RecurringExpense::create([
             'family_id' => $family->id,
             'wallet_id' => $wallet->id,
@@ -75,6 +76,18 @@ class DashboardTest extends TestCase
             'amount' => 350000,
             'frequency' => 'monthly',
             'next_due_date' => '2026-12-16',
+            'auto_record' => false,
+        ]);
+
+        // Due in 20 days (should NOT appear in 7-day reminder)
+        RecurringExpense::create([
+            'family_id' => $family->id,
+            'wallet_id' => $wallet->id,
+            'category_id' => $expenseCat->id,
+            'title' => 'Pajak Tahunan',
+            'amount' => 1000000,
+            'frequency' => 'yearly',
+            'next_due_date' => '2027-01-03',
             'auto_record' => false,
         ]);
 
@@ -120,7 +133,7 @@ class DashboardTest extends TestCase
             'condition_type' => 'routine_check',
         ]);
 
-        // Noise from another family that MUST NOT appear on our dashboard
+        // Noise from another family that MUST NOT appear
         $otherFamily = Family::create(['name' => 'Keluarga Lain']);
         Wallet::create([
             'family_id' => $otherFamily->id,
@@ -132,20 +145,29 @@ class DashboardTest extends TestCase
         ]);
 
         $this->actingAs($user)
-            ->get(route('dashboard'))
+            ->get(route('dashboard', ['month' => 12, 'year' => 2026]))
             ->assertOk()
             ->assertInertia(fn ($page) => $page
                 ->component('Dashboard')
+                ->where('filters.month', 12)
+                ->where('filters.year', 2026)
+                ->has('wallets', 1)
                 ->where('overview.net_worth', 2000000)
                 ->where('overview.monthly_expense', 400000)
                 ->where('budgetSummary.remaining', 600000)
-                ->where('upcomingBills.0.title', 'Internet Rumah')
+                ->where('expenseByCategory.0.name', 'Belanja Dapur')
+                ->where('expenseByCategory.0.color', '#D97706')
+                ->where('expenseByCategory.0.percentage', 100)
+                ->has('sixMonthTrend', 6)
+                ->has('dueBills', 1)
+                ->where('dueBills.0.title', 'Internet Rumah')
                 ->where('activeGoals.0.title', 'Dana Darurat')
                 ->where('activeGoals.0.progress_percentage', 25)
                 ->where('utilitySummary.electricity.usage', 120)
-                ->where('utilitySummary.electricity.cost', 180000)
+                ->where('utilitySummary.electricity.latest_stand', 1200)
                 ->where('memberWeights.0.name', 'Budi')
                 ->where('memberWeights.0.latest_weight_kg', 66.5)
+                ->where('memberWeights.0.bmi', 23)
                 ->where('memberWeights.0.bmi_label', 'Ideal')
             );
 

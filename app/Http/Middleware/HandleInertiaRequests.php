@@ -58,6 +58,7 @@ class HandleInertiaRequests extends Middleware
             ] : null,
             'flash' => [
                 'status' => fn () => $request->session()->get('status'),
+                'goal_achieved' => fn () => $request->session()->get('goal_achieved'),
             ],
         ];
     }

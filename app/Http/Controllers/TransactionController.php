@@ -8,6 +8,7 @@ use App\Models\Wallet;
 use App\Services\TransactionService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -25,6 +26,9 @@ class TransactionController extends Controller
         $filters = [
             'type' => $request->string('type')->toString(),
             'wallet_id' => $request->string('wallet_id')->toString(),
+            'category_id' => $request->string('category_id')->toString(),
+            'date_from' => $request->string('date_from')->toString(),
+            'date_to' => $request->string('date_to')->toString(),
             'search' => $request->string('search')->trim()->toString(),
         ];
 
@@ -34,6 +38,7 @@ class TransactionController extends Controller
                 'wallet:id,name,type',
                 'destinationWallet:id,name,type',
                 'category:id,name,type,icon,color',
+                'savingGoal:id,title',
             ])
             ->orderByDesc('transaction_date')
             ->orderByDesc('id');
@@ -50,6 +55,18 @@ class TransactionController extends Controller
             });
         }
 
+        if ($filters['category_id'] !== '' && ctype_digit($filters['category_id'])) {
+            $query->where('category_id', (int) $filters['category_id']);
+        }
+
+        if ($filters['date_from'] !== '') {
+            $query->whereDate('transaction_date', '>=', $filters['date_from']);
+        }
+
+        if ($filters['date_to'] !== '') {
+            $query->whereDate('transaction_date', '<=', $filters['date_to']);
+        }
+
         if ($filters['search'] !== '') {
             $term = $filters['search'];
             $query->where(function ($subQuery) use ($term): void {
@@ -58,6 +75,11 @@ class TransactionController extends Controller
                     ->orWhereHas('wallet', fn ($w) => $w->where('name', 'like', "%{$term}%"));
             });
         }
+
+        // Filtered summary (excluding transfers from income/expense)
+        $totalIncome = round((float) (clone $query)->where('type', 'income')->sum('amount'), 2);
+        $totalExpense = round((float) (clone $query)->where('type', 'expense')->sum('amount'), 2);
+        $filteredCount = (clone $query)->count();
 
         $transactions = $query->paginate(20)->withQueryString()->through(fn (Transaction $trx) => [
             'id' => $trx->id,
@@ -68,28 +90,53 @@ class TransactionController extends Controller
             'wallet_id' => $trx->wallet_id,
             'destination_wallet_id' => $trx->destination_wallet_id,
             'category_id' => $trx->category_id,
+            'goal_id' => $trx->goal_id,
+            'goal_title' => $trx->savingGoal?->title,
             'user_name' => $trx->user?->name ?? 'Anggota',
             'wallet_name' => $trx->wallet?->name ?? '-',
             'destination_wallet_name' => $trx->destinationWallet?->name,
             'category_name' => $trx->category?->name,
+            'category_icon' => $trx->category?->icon,
             'category_color' => $trx->category?->color,
+            'attachment_url' => $trx->attachment_path
+                ? Storage::disk('public')->url($trx->attachment_path)
+                : null,
         ]);
 
         $wallets = Wallet::forFamily($familyId)
             ->orderBy('name')
             ->get(['id', 'name', 'type', 'is_active']);
 
+        $categories = Category::forFamily($familyId)
+            ->orderBy('type')
+            ->orderBy('name')
+            ->get(['id', 'name', 'type', 'icon', 'color']);
+
         return Inertia::render('Finance/Transactions/Index', [
             'transactions' => $transactions,
             'wallets' => $wallets,
+            'categories' => $categories,
             'filters' => $filters,
+            'filteredSummary' => [
+                'total_income' => $totalIncome,
+                'total_expense' => $totalExpense,
+                'net_cashflow' => round($totalIncome - $totalExpense, 2),
+                'count' => $filteredCount,
+            ],
         ]);
     }
 
     public function store(Request $request): RedirectResponse
     {
         $user = $request->user();
-        $validated = $this->validatePayload($request, (int) $user->family_id);
+        $familyId = (int) $user->family_id;
+        $validated = $this->validatePayload($request, $familyId);
+
+        if ($request->hasFile('attachment')) {
+            $validated['attachment_path'] = $request
+                ->file('attachment')
+                ->store("transaction-attachments/{$familyId}", 'public');
+        }
 
         $this->transactionService->create($user, $validated);
 
@@ -99,12 +146,24 @@ class TransactionController extends Controller
     public function update(Request $request, Transaction $transaction): RedirectResponse
     {
         $user = $request->user();
+        $familyId = (int) $user->family_id;
 
-        if ((int) $transaction->family_id !== (int) $user->family_id) {
+        if ((int) $transaction->family_id !== $familyId) {
             abort(403);
         }
 
-        $validated = $this->validatePayload($request, (int) $user->family_id);
+        $validated = $this->validatePayload($request, $familyId);
+
+        if ($request->hasFile('attachment')) {
+            $oldPath = $transaction->attachment_path;
+            $validated['attachment_path'] = $request
+                ->file('attachment')
+                ->store("transaction-attachments/{$familyId}", 'public');
+
+            if ($oldPath && Storage::disk('public')->exists($oldPath)) {
+                Storage::disk('public')->delete($oldPath);
+            }
+        }
 
         $this->transactionService->update($user, $transaction, $validated);
 
@@ -156,6 +215,7 @@ class TransactionController extends Controller
             'amount' => ['required', 'numeric', 'gt:0', 'max:999999999999.99'],
             'transaction_date' => ['required', 'date'],
             'note' => ['nullable', 'string', 'max:500'],
+            'attachment' => ['nullable', 'image', 'max:5120'],
         ], [
             'wallet_id.required' => 'Pilih dompet terlebih dahulu.',
             'destination_wallet_id.required' => 'Pilih dompet tujuan transfer.',
@@ -164,6 +224,8 @@ class TransactionController extends Controller
             'amount.required' => 'Nominal transaksi wajib diisi.',
             'amount.gt' => 'Nominal harus lebih dari Rp 0.',
             'transaction_date.required' => 'Tanggal transaksi wajib diisi.',
+            'attachment.image' => 'Foto struk harus berupa file gambar (JPG, PNG, atau WebP).',
+            'attachment.max' => 'Ukuran foto struk maksimal 5 MB.',
         ]);
     }
 }

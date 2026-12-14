@@ -1,3 +1,4 @@
+import AnimatedNumber from '@/Components/AnimatedNumber';
 import FinanceTabs from '@/Components/FinanceTabs';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
 import {
@@ -200,7 +201,7 @@ export default function FinanceSummaryIndex({
                             Total Pemasukan
                         </p>
                         <p className="mt-1.5 text-2xl font-bold tracking-tight text-emerald-800">
-                            {formatRupiah(summary.total_income)}
+                            <AnimatedNumber value={summary.total_income} format="rupiah" />
                         </p>
                     </div>
 
@@ -209,7 +210,7 @@ export default function FinanceSummaryIndex({
                             Total Pengeluaran
                         </p>
                         <p className="mt-1.5 text-2xl font-bold tracking-tight text-rose-800">
-                            {formatRupiah(summary.total_expense)}
+                            <AnimatedNumber value={summary.total_expense} format="rupiah" />
                         </p>
                     </div>
 
@@ -237,7 +238,7 @@ export default function FinanceSummaryIndex({
                                     : 'text-rose-800'
                             }`}
                         >
-                            {formatRupiah(summary.net_cashflow)}
+                            <AnimatedNumber value={summary.net_cashflow} format="rupiah" />
                         </p>
                     </div>
                 </section>

@@ -7,7 +7,8 @@ import {
     stripNonDigits,
     todayIso,
 } from '@/utils/format';
-import { Head, router, useForm } from '@inertiajs/react';
+import { Head, router, useForm, usePage } from '@inertiajs/react';
+import confetti from 'canvas-confetti';
 import {
     CheckCircle2,
     Pencil,
@@ -34,10 +35,26 @@ const GOAL_STATUS = {
 };
 
 export default function SavingGoalsIndex({ goals, wallets, summary }) {
+    const { flash } = usePage().props;
     const [goalModalOpen, setGoalModalOpen] = useState(false);
     const [editingGoal, setEditingGoal] = useState(null);
 
     const [depositGoal, setDepositGoal] = useState(null);
+
+    useEffect(() => {
+        if (!flash?.goal_achieved) return;
+        const prefersReducedMotion = window.matchMedia?.(
+            '(prefers-reduced-motion: reduce)',
+        )?.matches;
+        if (prefersReducedMotion) return;
+
+        confetti({
+            particleCount: 85,
+            spread: 70,
+            origin: { y: 0.65 },
+            colors: ['#0F766E', '#10B981', '#F59E0B', '#0284C7'],
+        });
+    }, [flash?.goal_achieved]);
 
     const goalForm = useForm({
         title: '',
@@ -389,7 +406,7 @@ export default function SavingGoalsIndex({ goals, wallets, summary }) {
                                                         className="h-4 w-4"
                                                         aria-hidden="true"
                                                     />
-                                                    <span>Tambah Setoran Target</span>
+                                                    <span>Tambah Dana</span>
                                                 </button>
                                             )}
                                         </div>

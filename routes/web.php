@@ -3,6 +3,7 @@
 use App\Http\Controllers\BudgetController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\FamilyOnboardingController;
+use App\Http\Controllers\FamilySettingsController;
 use App\Http\Controllers\FinanceSummaryController;
 use App\Http\Controllers\HealthController;
 use App\Http\Controllers\ProfileController;
@@ -75,6 +76,12 @@ Route::middleware(['auth', 'verified', 'family'])->group(function () {
     Route::delete('/health/members/{familyMember}', [HealthController::class, 'destroyMember'])->name('health.members.destroy');
     Route::post('/health/logs', [HealthController::class, 'storeLog'])->name('health.logs.store');
     Route::delete('/health/logs/{healthLog}', [HealthController::class, 'destroyLog'])->name('health.logs.destroy');
+
+    Route::get('/family/settings', [FamilySettingsController::class, 'index'])->name('family.settings');
+    Route::patch('/family/settings', [FamilySettingsController::class, 'updateFamily'])->name('family.settings.update');
+    Route::post('/family/categories', [FamilySettingsController::class, 'storeCategory'])->name('family.categories.store');
+    Route::patch('/family/categories/{category}', [FamilySettingsController::class, 'updateCategory'])->name('family.categories.update');
+    Route::delete('/family/categories/{category}', [FamilySettingsController::class, 'destroyCategory'])->name('family.categories.destroy');
 });
 
 require __DIR__.'/auth.php';

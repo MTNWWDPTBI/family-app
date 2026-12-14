@@ -211,12 +211,15 @@ class SavingGoalController extends Controller
         ]);
 
         $amount = round((float) $validated['amount'], 2);
+        $justAchieved = false;
 
-        DB::transaction(function () use ($user, $familyId, $savingGoal, $validated, $mode, $amount): void {
+        DB::transaction(function () use ($user, $familyId, $savingGoal, $validated, $mode, $amount, &$justAchieved): void {
             $lockedGoal = SavingGoal::forFamily($familyId)
                 ->whereKey($savingGoal->id)
                 ->lockForUpdate()
                 ->firstOrFail();
+
+            $wasAchieved = $lockedGoal->status === 'achieved';
 
             $note = isset($validated['note']) && trim((string) $validated['note']) !== ''
                 ? trim((string) $validated['note'])
@@ -228,6 +231,7 @@ class SavingGoalController extends Controller
                     'wallet_id' => (int) $validated['wallet_id'],
                     'destination_wallet_id' => (int) $validated['destination_wallet_id'],
                     'goal_id' => $lockedGoal->id,
+                    'skip_goal_sync' => true,
                     'amount' => $amount,
                     'transaction_date' => $validated['transaction_date'],
                     'note' => $note,
@@ -257,9 +261,19 @@ class SavingGoalController extends Controller
                 'current_amount' => $newCurrent,
                 'status' => $newStatus,
             ]);
+
+            if (! $wasAchieved && $newStatus === 'achieved') {
+                $justAchieved = true;
+            }
         });
 
-        return back()->with('status', "Setoran untuk target \"{$savingGoal->title}\" berhasil dicatat.");
+        $redirect = back()->with('status', "Dana untuk target \"{$savingGoal->title}\" berhasil ditambahkan.");
+
+        if ($justAchieved) {
+            $redirect->with('goal_achieved', $savingGoal->title);
+        }
+
+        return $redirect;
     }
 
     /**
