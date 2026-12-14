@@ -8,7 +8,7 @@
         <meta name="apple-mobile-web-app-status-bar-style" content="default">
         <meta name="apple-mobile-web-app-title" content="Abah Family">
 
-        <title inertia>{{ config('app.name', 'Abah Family') }}</title>
+        <title inertia>Family Apps</title>
 
         <!-- PWA Manifest & Icons -->
         <link rel="manifest" href="/manifest.webmanifest">

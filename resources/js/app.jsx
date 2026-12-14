@@ -5,7 +5,7 @@ import { MotionConfig } from 'framer-motion';
 import { resolvePageComponent } from 'laravel-vite-plugin/inertia-helpers';
 import { createRoot } from 'react-dom/client';
 
-const appName = import.meta.env.VITE_APP_NAME || 'Family Apps';
+const appName = 'Family Apps';
 
 createInertiaApp({
     title: (title) => `${title} - ${appName}`,
