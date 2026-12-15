@@ -79,6 +79,7 @@ Route::middleware(['auth', 'verified', 'family'])->group(function () {
 
     Route::get('/family/settings', [FamilySettingsController::class, 'index'])->name('family.settings');
     Route::patch('/family/settings', [FamilySettingsController::class, 'updateFamily'])->name('family.settings.update');
+    Route::post('/family/members/{memberUser}/reset-password', [FamilySettingsController::class, 'resetMemberPassword'])->name('family.members.reset-password');
     Route::post('/family/categories', [FamilySettingsController::class, 'storeCategory'])->name('family.categories.store');
     Route::patch('/family/categories/{category}', [FamilySettingsController::class, 'updateCategory'])->name('family.categories.update');
     Route::delete('/family/categories/{category}', [FamilySettingsController::class, 'destroyCategory'])->name('family.categories.destroy');

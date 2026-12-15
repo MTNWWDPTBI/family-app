@@ -4,6 +4,7 @@ import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
 import {
     Check,
     Copy,
+    KeyRound,
     Pencil,
     Plus,
     Trash2,
@@ -31,15 +32,22 @@ const COLOR_PRESETS = [
 ];
 
 export default function FamilySettings({ family, categories = [] }) {
-    const { errors: pageErrors } = usePage().props;
+    const { auth, errors: pageErrors } = usePage().props;
+    const isAdmin = auth.user?.role === 'admin';
 
     const [copied, setCopied] = useState(false);
     const [activeCatTab, setActiveCatTab] = useState('expense');
     const [catModalOpen, setCatModalOpen] = useState(false);
     const [editingCategory, setEditingCategory] = useState(null);
+    const [resetTarget, setResetTarget] = useState(null);
 
     const familyForm = useForm({
         name: family?.name || '',
+    });
+
+    const resetPasswordForm = useForm({
+        password: '',
+        password_confirmation: '',
     });
 
     const catForm = useForm({
@@ -50,17 +58,40 @@ export default function FamilySettings({ family, categories = [] }) {
     });
 
     useEffect(() => {
-        if (!catModalOpen) return;
+        if (!catModalOpen && !resetTarget) return;
 
         const handleKeyDown = (event) => {
             if (event.key === 'Escape') {
                 setCatModalOpen(false);
+                setResetTarget(null);
             }
         };
 
         window.addEventListener('keydown', handleKeyDown);
         return () => window.removeEventListener('keydown', handleKeyDown);
-    }, [catModalOpen]);
+    }, [catModalOpen, resetTarget]);
+
+    const openResetPasswordModal = (member) => {
+        resetPasswordForm.clearErrors();
+        resetPasswordForm.reset();
+        setResetTarget(member);
+    };
+
+    const handleResetPasswordSubmit = (e) => {
+        e.preventDefault();
+        if (!resetTarget) return;
+
+        resetPasswordForm.post(
+            route('family.members.reset-password', resetTarget.id),
+            {
+                preserveScroll: true,
+                onSuccess: () => {
+                    resetPasswordForm.reset();
+                    setResetTarget(null);
+                },
+            },
+        );
+    };
 
     const filteredCategories = useMemo(
         () => categories.filter((c) => c.type === activeCatTab),
@@ -288,26 +319,54 @@ export default function FamilySettings({ family, categories = [] }) {
                                 </p>
 
                                 <ul className="mt-4 divide-y divide-slate-200 rounded-xl border border-slate-200 bg-slate-50">
-                                    {family.members.map((member) => (
-                                        <li
-                                            key={member.id}
-                                            className="flex items-center justify-between gap-3 px-4 py-3 text-sm"
-                                        >
-                                            <div className="min-w-0">
-                                                <p className="truncate font-semibold text-slate-900">
-                                                    {member.name}
-                                                </p>
-                                                <p className="truncate text-xs text-slate-600">
-                                                    {member.email}
-                                                </p>
-                                            </div>
-                                            <span className="shrink-0 rounded-md border border-slate-200 bg-white px-2.5 py-0.5 text-xs font-semibold text-slate-700">
-                                                {member.role === 'admin'
-                                                    ? 'Admin'
-                                                    : 'Anggota'}
-                                            </span>
-                                        </li>
-                                    ))}
+                                    {family.members.map((member) => {
+                                        const canResetPassword =
+                                            isAdmin &&
+                                            member.user_id !== null &&
+                                            member.id !== auth.user?.id;
+
+                                        return (
+                                            <li
+                                                key={member.id}
+                                                className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-sm"
+                                            >
+                                                <div className="min-w-0">
+                                                    <p className="truncate font-semibold text-slate-900">
+                                                        {member.name}
+                                                    </p>
+                                                    <p className="truncate text-xs text-slate-600">
+                                                        {member.email}
+                                                    </p>
+                                                </div>
+
+                                                <div className="flex shrink-0 items-center gap-2">
+                                                    <span className="rounded-md border border-slate-200 bg-white px-2.5 py-0.5 text-xs font-semibold text-slate-700">
+                                                        {member.role === 'admin'
+                                                            ? 'Admin'
+                                                            : 'Anggota'}
+                                                    </span>
+
+                                                    {canResetPassword && (
+                                                        <button
+                                                            type="button"
+                                                            onClick={() =>
+                                                                openResetPasswordModal(
+                                                                    member,
+                                                                )
+                                                            }
+                                                            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-800 transition-colors hover:border-teal-300 hover:bg-teal-50 hover:text-teal-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-700"
+                                                        >
+                                                            <KeyRound
+                                                                className="h-3.5 w-3.5 text-teal-700"
+                                                                aria-hidden="true"
+                                                            />
+                                                            <span>Reset Password</span>
+                                                        </button>
+                                                    )}
+                                                </div>
+                                            </li>
+                                        );
+                                    })}
                                 </ul>
                             </div>
                         </div>
@@ -635,6 +694,146 @@ export default function FamilySettings({ family, categories = [] }) {
                                         : editingCategory
                                           ? 'Simpan Perubahan'
                                           : 'Simpan Kategori'}
+                                </button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            )}
+
+            {/* Modal Reset Password Anggota oleh Admin */}
+            {resetTarget && (
+                <div
+                    className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/50 sm:items-center sm:p-4"
+                    role="dialog"
+                    aria-modal="true"
+                    aria-labelledby="reset-member-pw-title"
+                    onClick={(e) => {
+                        if (e.target === e.currentTarget) {
+                            setResetTarget(null);
+                        }
+                    }}
+                >
+                    <div className="max-h-[92dvh] w-full overflow-y-auto rounded-t-2xl bg-white p-5 pb-8 shadow-xl sm:max-w-md sm:rounded-2xl sm:p-6">
+                        <div className="mb-4 flex items-center justify-between gap-3">
+                            <div>
+                                <h2
+                                    id="reset-member-pw-title"
+                                    className="text-lg font-semibold text-slate-900"
+                                >
+                                    Reset Password Anggota
+                                </h2>
+                                <p className="text-xs text-slate-600">
+                                    Buat password baru untuk akun{' '}
+                                    <span className="font-semibold text-slate-900">
+                                        {resetTarget.name}
+                                    </span>{' '}
+                                    ({resetTarget.email}).
+                                </p>
+                            </div>
+                            <button
+                                type="button"
+                                onClick={() => setResetTarget(null)}
+                                aria-label="Tutup modal reset password"
+                                className="inline-flex h-11 w-11 items-center justify-center rounded-lg text-slate-600 hover:bg-slate-100"
+                            >
+                                <X className="h-5 w-5" aria-hidden="true" />
+                            </button>
+                        </div>
+
+                        <form
+                            onSubmit={handleResetPasswordSubmit}
+                            className="space-y-4"
+                        >
+                            <div>
+                                <label
+                                    htmlFor="member-new-password"
+                                    className="block text-sm font-medium text-slate-900"
+                                >
+                                    Password Baru
+                                </label>
+                                <input
+                                    id="member-new-password"
+                                    type="password"
+                                    value={resetPasswordForm.data.password}
+                                    onChange={(e) =>
+                                        resetPasswordForm.setData(
+                                            'password',
+                                            e.target.value,
+                                        )
+                                    }
+                                    autoComplete="new-password"
+                                    minLength={8}
+                                    required
+                                    placeholder="Minimal 8 karakter"
+                                    className="mt-1.5 block min-h-[44px] w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm text-slate-900 focus:border-teal-700 focus:outline-none focus:ring-2 focus:ring-teal-700/20"
+                                />
+                                {resetPasswordForm.errors.password && (
+                                    <p
+                                        role="alert"
+                                        className="mt-1 text-sm font-medium text-red-700"
+                                    >
+                                        {resetPasswordForm.errors.password}
+                                    </p>
+                                )}
+                            </div>
+
+                            <div>
+                                <label
+                                    htmlFor="member-confirm-password"
+                                    className="block text-sm font-medium text-slate-900"
+                                >
+                                    Konfirmasi Password Baru
+                                </label>
+                                <input
+                                    id="member-confirm-password"
+                                    type="password"
+                                    value={
+                                        resetPasswordForm.data
+                                            .password_confirmation
+                                    }
+                                    onChange={(e) =>
+                                        resetPasswordForm.setData(
+                                            'password_confirmation',
+                                            e.target.value,
+                                        )
+                                    }
+                                    autoComplete="new-password"
+                                    minLength={8}
+                                    required
+                                    placeholder="Ulangi password baru"
+                                    className="mt-1.5 block min-h-[44px] w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm text-slate-900 focus:border-teal-700 focus:outline-none focus:ring-2 focus:ring-teal-700/20"
+                                />
+                                {resetPasswordForm.errors
+                                    .password_confirmation && (
+                                    <p
+                                        role="alert"
+                                        className="mt-1 text-sm font-medium text-red-700"
+                                    >
+                                        {
+                                            resetPasswordForm.errors
+                                                .password_confirmation
+                                        }
+                                    </p>
+                                )}
+                            </div>
+
+                            <div className="flex flex-col-reverse gap-2 pt-2 sm:flex-row sm:justify-end">
+                                <button
+                                    type="button"
+                                    onClick={() => setResetTarget(null)}
+                                    className="inline-flex min-h-[44px] items-center justify-center rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+                                >
+                                    Batal
+                                </button>
+                                <button
+                                    type="submit"
+                                    disabled={resetPasswordForm.processing}
+                                    className="inline-flex min-h-[44px] items-center justify-center rounded-xl bg-teal-700 px-5 py-2 text-sm font-semibold text-white hover:bg-teal-800 disabled:bg-slate-400"
+                                >
+                                    {resetPasswordForm.processing
+                                        ? 'Menyimpan...'
+                                        : 'Simpan Password Baru'}
                                 </button>
                             </div>
                         </form>
