@@ -1,9 +1,10 @@
-const CACHE_NAME = 'abah-family-v1';
+const CACHE_NAME = 'family-apps-v2';
 const STATIC_ASSETS = [
     '/manifest.webmanifest',
-    '/icons/icon-192.png',
-    '/icons/icon-512.png',
-    '/icons/apple-touch-icon.png',
+    '/favicon.svg',
+    '/apple-touch-icon.png',
+    '/icons/icon-192x192.png',
+    '/icons/icon-512x512.png',
 ];
 
 self.addEventListener('install', (event) => {
