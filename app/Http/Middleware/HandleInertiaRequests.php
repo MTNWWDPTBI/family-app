@@ -3,6 +3,7 @@
 namespace App\Http\Middleware;
 
 use App\Models\Category;
+use App\Models\FamilyMember;
 use App\Models\Wallet;
 use Illuminate\Http\Request;
 use Inertia\Middleware;
@@ -55,9 +56,11 @@ class HandleInertiaRequests extends Middleware
                     ->orderBy('type')
                     ->orderBy('name')
                     ->get(['id', 'name', 'type', 'icon', 'color']),
+                'members_count' => FamilyMember::forFamily((int) $familyId)->count(),
             ] : null,
             'flash' => [
                 'status' => fn () => $request->session()->get('status'),
+                'error' => fn () => $request->session()->get('error'),
                 'goal_achieved' => fn () => $request->session()->get('goal_achieved'),
             ],
         ];

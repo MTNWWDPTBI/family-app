@@ -9,6 +9,7 @@ use App\Models\Transaction;
 use App\Models\User;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
 use Inertia\Inertia;
@@ -112,13 +113,15 @@ class FamilySettingsController extends Controller
         $familyId = (int) $request->user()->family_id;
         $validated = $this->validateCategory($request);
 
-        Category::create([
-            'family_id' => $familyId,
-            'name' => trim($validated['name']),
-            'type' => $validated['type'],
-            'icon' => $validated['icon'],
-            'color' => $validated['color'],
-        ]);
+        DB::transaction(function () use ($familyId, $validated): void {
+            Category::create([
+                'family_id' => $familyId,
+                'name' => trim($validated['name']),
+                'type' => $validated['type'],
+                'icon' => $validated['icon'],
+                'color' => $validated['color'],
+            ]);
+        });
 
         return back()->with('status', 'Kategori baru berhasil ditambahkan.');
     }
@@ -131,12 +134,14 @@ class FamilySettingsController extends Controller
 
         $validated = $this->validateCategory($request);
 
-        $category->update([
-            'name' => trim($validated['name']),
-            'type' => $validated['type'],
-            'icon' => $validated['icon'],
-            'color' => $validated['color'],
-        ]);
+        DB::transaction(function () use ($category, $validated): void {
+            $category->update([
+                'name' => trim($validated['name']),
+                'type' => $validated['type'],
+                'icon' => $validated['icon'],
+                'color' => $validated['color'],
+            ]);
+        });
 
         return back()->with('status', 'Kategori berhasil diperbarui.');
     }

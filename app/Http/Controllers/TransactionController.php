@@ -6,6 +6,7 @@ use App\Models\Category;
 use App\Models\Transaction;
 use App\Models\Wallet;
 use App\Services\TransactionService;
+use App\Support\InputNormalizer;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
@@ -132,13 +133,23 @@ class TransactionController extends Controller
         $familyId = (int) $user->family_id;
         $validated = $this->validatePayload($request, $familyId);
 
+        $uploadedPath = null;
         if ($request->hasFile('attachment')) {
-            $validated['attachment_path'] = $request
+            $uploadedPath = $request
                 ->file('attachment')
                 ->store("transaction-attachments/{$familyId}", 'public');
+            $validated['attachment_path'] = $uploadedPath;
         }
 
-        $this->transactionService->create($user, $validated);
+        try {
+            $this->transactionService->create($user, $validated);
+        } catch (\Throwable $e) {
+            if ($uploadedPath && Storage::disk('public')->exists($uploadedPath)) {
+                Storage::disk('public')->delete($uploadedPath);
+            }
+
+            throw $e;
+        }
 
         return back()->with('status', 'Transaksi berhasil dicatat.');
     }
@@ -154,18 +165,29 @@ class TransactionController extends Controller
 
         $validated = $this->validatePayload($request, $familyId);
 
+        $oldPath = $transaction->attachment_path;
+        $uploadedPath = null;
+
         if ($request->hasFile('attachment')) {
-            $oldPath = $transaction->attachment_path;
-            $validated['attachment_path'] = $request
+            $uploadedPath = $request
                 ->file('attachment')
                 ->store("transaction-attachments/{$familyId}", 'public');
-
-            if ($oldPath && Storage::disk('public')->exists($oldPath)) {
-                Storage::disk('public')->delete($oldPath);
-            }
+            $validated['attachment_path'] = $uploadedPath;
         }
 
-        $this->transactionService->update($user, $transaction, $validated);
+        try {
+            $this->transactionService->update($user, $transaction, $validated);
+        } catch (\Throwable $e) {
+            if ($uploadedPath && Storage::disk('public')->exists($uploadedPath)) {
+                Storage::disk('public')->delete($uploadedPath);
+            }
+
+            throw $e;
+        }
+
+        if ($uploadedPath && $oldPath && Storage::disk('public')->exists($oldPath)) {
+            Storage::disk('public')->delete($oldPath);
+        }
 
         return back()->with('status', 'Transaksi berhasil diperbarui.');
     }
@@ -188,7 +210,22 @@ class TransactionController extends Controller
      */
     private function validatePayload(Request $request, int $familyId): array
     {
+        InputNormalizer::mergeInto($request, [
+            'amount' => 'currency',
+            'transaction_date' => 'date',
+            'wallet_id' => 'nullableId',
+            'destination_wallet_id' => 'nullableId',
+            'category_id' => 'nullableId',
+            'goal_id' => 'nullableId',
+        ]);
+
         $type = $request->input('type');
+
+        if ($type === 'transfer') {
+            $request->merge(['category_id' => null]);
+        } else {
+            $request->merge(['destination_wallet_id' => null]);
+        }
 
         return $request->validate([
             'type' => ['required', 'in:income,expense,transfer'],
@@ -212,18 +249,32 @@ class TransactionController extends Controller
                     ->where('family_id', $familyId)
                     ->where('type', $type === 'income' ? 'income' : 'expense'),
             ],
+            'goal_id' => [
+                'nullable',
+                'integer',
+                Rule::exists('saving_goals', 'id')->where('family_id', $familyId),
+            ],
             'amount' => ['required', 'numeric', 'gt:0', 'max:999999999999.99'],
-            'transaction_date' => ['required', 'date'],
+            'transaction_date' => ['required', 'date_format:Y-m-d'],
             'note' => ['nullable', 'string', 'max:500'],
             'attachment' => ['nullable', 'image', 'max:5120'],
         ], [
+            'type.required' => 'Jenis transaksi wajib dipilih.',
+            'type.in' => 'Jenis transaksi tidak valid.',
             'wallet_id.required' => 'Pilih dompet terlebih dahulu.',
+            'wallet_id.exists' => 'Dompet yang dipilih tidak ditemukan dalam keluarga Anda.',
             'destination_wallet_id.required' => 'Pilih dompet tujuan transfer.',
             'destination_wallet_id.different' => 'Dompet tujuan harus berbeda dari dompet sumber.',
+            'destination_wallet_id.exists' => 'Dompet tujuan tidak ditemukan dalam keluarga Anda.',
             'category_id.required' => 'Pilih kategori transaksi.',
+            'category_id.exists' => 'Kategori yang dipilih tidak cocok atau tidak ditemukan.',
+            'goal_id.exists' => 'Target tabungan yang dipilih tidak ditemukan.',
             'amount.required' => 'Nominal transaksi wajib diisi.',
+            'amount.numeric' => 'Nominal transaksi harus berupa angka yang valid.',
             'amount.gt' => 'Nominal harus lebih dari Rp 0.',
+            'amount.max' => 'Nominal transaksi terlalu besar.',
             'transaction_date.required' => 'Tanggal transaksi wajib diisi.',
+            'transaction_date.date_format' => 'Format tanggal transaksi harus YYYY-MM-DD.',
             'attachment.image' => 'Foto struk harus berupa file gambar (JPG, PNG, atau WebP).',
             'attachment.max' => 'Ukuran foto struk maksimal 5 MB.',
         ]);

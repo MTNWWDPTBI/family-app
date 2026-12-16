@@ -6,6 +6,7 @@ use App\Models\SavingGoal;
 use App\Models\Transaction;
 use App\Models\Wallet;
 use App\Services\TransactionService;
+use App\Support\InputNormalizer;
 use Carbon\Carbon;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -118,16 +119,18 @@ class SavingGoalController extends Controller
         $currentAmount = round((float) ($validated['current_amount'] ?? 0), 2);
         $status = $currentAmount >= $targetAmount ? 'achieved' : 'in_progress';
 
-        SavingGoal::create([
-            'family_id' => $familyId,
-            'linked_wallet_id' => $validated['linked_wallet_id'] ?: null,
-            'title' => trim($validated['title']),
-            'target_amount' => $targetAmount,
-            'current_amount' => $currentAmount,
-            'start_date' => $validated['start_date'],
-            'deadline_date' => $validated['deadline_date'] ?: null,
-            'status' => $status,
-        ]);
+        DB::transaction(function () use ($familyId, $validated, $targetAmount, $currentAmount, $status): void {
+            SavingGoal::create([
+                'family_id' => $familyId,
+                'linked_wallet_id' => ! empty($validated['linked_wallet_id']) ? (int) $validated['linked_wallet_id'] : null,
+                'title' => trim($validated['title']),
+                'target_amount' => $targetAmount,
+                'current_amount' => $currentAmount,
+                'start_date' => $validated['start_date'],
+                'deadline_date' => ! empty($validated['deadline_date']) ? $validated['deadline_date'] : null,
+                'status' => $status,
+            ]);
+        });
 
         return back()->with('status', 'Target tabungan berhasil dibuat.');
     }
@@ -150,15 +153,17 @@ class SavingGoalController extends Controller
             $requestedStatus = $currentAmount >= $targetAmount ? 'achieved' : 'in_progress';
         }
 
-        $savingGoal->update([
-            'linked_wallet_id' => $validated['linked_wallet_id'] ?: null,
-            'title' => trim($validated['title']),
-            'target_amount' => $targetAmount,
-            'current_amount' => $currentAmount,
-            'start_date' => $validated['start_date'],
-            'deadline_date' => $validated['deadline_date'] ?: null,
-            'status' => $requestedStatus,
-        ]);
+        DB::transaction(function () use ($savingGoal, $validated, $targetAmount, $currentAmount, $requestedStatus): void {
+            $savingGoal->update([
+                'linked_wallet_id' => ! empty($validated['linked_wallet_id']) ? (int) $validated['linked_wallet_id'] : null,
+                'title' => trim($validated['title']),
+                'target_amount' => $targetAmount,
+                'current_amount' => $currentAmount,
+                'start_date' => $validated['start_date'],
+                'deadline_date' => ! empty($validated['deadline_date']) ? $validated['deadline_date'] : null,
+                'status' => $requestedStatus,
+            ]);
+        });
 
         return back()->with('status', 'Target tabungan berhasil diperbarui.');
     }
@@ -183,7 +188,17 @@ class SavingGoalController extends Controller
             abort(403);
         }
 
+        InputNormalizer::mergeInto($request, [
+            'amount' => 'currency',
+            'transaction_date' => 'date',
+            'wallet_id' => 'nullableId',
+            'destination_wallet_id' => 'nullableId',
+        ]);
+
         $mode = $request->input('mode', 'transfer');
+        if ($mode !== 'transfer') {
+            $request->merge(['destination_wallet_id' => null]);
+        }
 
         $validated = $request->validate([
             'mode' => ['required', 'in:transfer,direct'],
@@ -200,14 +215,20 @@ class SavingGoalController extends Controller
                 'different:wallet_id',
                 Rule::exists('wallets', 'id')->where('family_id', $familyId),
             ],
-            'transaction_date' => ['required', 'date'],
+            'transaction_date' => ['required', 'date_format:Y-m-d'],
             'note' => ['nullable', 'string', 'max:500'],
         ], [
+            'mode.in' => 'Metode setoran tidak valid.',
             'amount.required' => 'Nominal setoran wajib diisi.',
+            'amount.numeric' => 'Nominal setoran harus berupa angka.',
             'amount.gt' => 'Nominal setoran harus lebih dari Rp 0.',
             'wallet_id.required' => 'Pilih dompet sumber/alokasi.',
+            'wallet_id.exists' => 'Dompet sumber tidak ditemukan dalam keluarga Anda.',
             'destination_wallet_id.required' => 'Pilih dompet tujuan tabungan.',
             'destination_wallet_id.different' => 'Dompet tujuan harus berbeda dari dompet sumber.',
+            'destination_wallet_id.exists' => 'Dompet tujuan tidak ditemukan dalam keluarga Anda.',
+            'transaction_date.required' => 'Tanggal setoran wajib diisi.',
+            'transaction_date.date_format' => 'Format tanggal setoran harus YYYY-MM-DD.',
         ]);
 
         $amount = round((float) $validated['amount'], 2);
@@ -281,12 +302,20 @@ class SavingGoalController extends Controller
      */
     private function validateGoalPayload(Request $request, int $familyId, bool $isUpdate = false): array
     {
+        InputNormalizer::mergeInto($request, [
+            'target_amount' => 'currency',
+            'current_amount' => 'currency',
+            'start_date' => 'date',
+            'deadline_date' => 'date',
+            'linked_wallet_id' => 'nullableId',
+        ]);
+
         $rules = [
             'title' => ['required', 'string', 'max:120'],
             'target_amount' => ['required', 'numeric', 'gt:0', 'max:999999999999.99'],
             'current_amount' => ['nullable', 'numeric', 'min:0', 'max:999999999999.99'],
-            'start_date' => ['required', 'date'],
-            'deadline_date' => ['nullable', 'date', 'after_or_equal:start_date'],
+            'start_date' => ['required', 'date_format:Y-m-d'],
+            'deadline_date' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:start_date'],
             'linked_wallet_id' => [
                 'nullable',
                 'integer',
@@ -301,9 +330,15 @@ class SavingGoalController extends Controller
         return $request->validate($rules, [
             'title.required' => 'Nama target tabungan wajib diisi.',
             'target_amount.required' => 'Nominal target wajib diisi.',
+            'target_amount.numeric' => 'Nominal target harus berupa angka.',
             'target_amount.gt' => 'Nominal target harus lebih dari Rp 0.',
+            'current_amount.numeric' => 'Dana terkumpul awal harus berupa angka.',
+            'current_amount.min' => 'Dana terkumpul awal tidak boleh negatif.',
             'start_date.required' => 'Tanggal mulai wajib diisi.',
+            'start_date.date_format' => 'Format tanggal mulai harus YYYY-MM-DD.',
+            'deadline_date.date_format' => 'Format tanggal target harus YYYY-MM-DD.',
             'deadline_date.after_or_equal' => 'Tanggal target tidak boleh lebih awal dari tanggal mulai.',
+            'linked_wallet_id.exists' => 'Dompet terhubung tidak ditemukan dalam keluarga Anda.',
         ]);
     }
 }

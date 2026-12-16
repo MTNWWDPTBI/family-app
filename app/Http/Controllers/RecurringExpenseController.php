@@ -6,6 +6,7 @@ use App\Models\Category;
 use App\Models\RecurringExpense;
 use App\Models\Wallet;
 use App\Services\TransactionService;
+use App\Support\InputNormalizer;
 use Carbon\Carbon;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -110,16 +111,18 @@ class RecurringExpenseController extends Controller
         $familyId = (int) $request->user()->family_id;
         $validated = $this->validatePayload($request, $familyId);
 
-        RecurringExpense::create([
-            'family_id' => $familyId,
-            'wallet_id' => (int) $validated['wallet_id'],
-            'category_id' => (int) $validated['category_id'],
-            'title' => trim($validated['title']),
-            'amount' => round((float) $validated['amount'], 2),
-            'frequency' => $validated['frequency'],
-            'next_due_date' => $validated['next_due_date'],
-            'auto_record' => (bool) ($validated['auto_record'] ?? false),
-        ]);
+        DB::transaction(function () use ($familyId, $validated): void {
+            RecurringExpense::create([
+                'family_id' => $familyId,
+                'wallet_id' => (int) $validated['wallet_id'],
+                'category_id' => (int) $validated['category_id'],
+                'title' => trim($validated['title']),
+                'amount' => round((float) $validated['amount'], 2),
+                'frequency' => $validated['frequency'],
+                'next_due_date' => $validated['next_due_date'],
+                'auto_record' => (bool) ($validated['auto_record'] ?? false),
+            ]);
+        });
 
         return back()->with('status', 'Pengeluaran tetap berhasil ditambahkan.');
     }
@@ -134,15 +137,17 @@ class RecurringExpenseController extends Controller
 
         $validated = $this->validatePayload($request, $familyId);
 
-        $recurringExpense->update([
-            'wallet_id' => (int) $validated['wallet_id'],
-            'category_id' => (int) $validated['category_id'],
-            'title' => trim($validated['title']),
-            'amount' => round((float) $validated['amount'], 2),
-            'frequency' => $validated['frequency'],
-            'next_due_date' => $validated['next_due_date'],
-            'auto_record' => (bool) ($validated['auto_record'] ?? false),
-        ]);
+        DB::transaction(function () use ($recurringExpense, $validated): void {
+            $recurringExpense->update([
+                'wallet_id' => (int) $validated['wallet_id'],
+                'category_id' => (int) $validated['category_id'],
+                'title' => trim($validated['title']),
+                'amount' => round((float) $validated['amount'], 2),
+                'frequency' => $validated['frequency'],
+                'next_due_date' => $validated['next_due_date'],
+                'auto_record' => (bool) ($validated['auto_record'] ?? false),
+            ]);
+        });
 
         return back()->with('status', 'Pengeluaran tetap berhasil diperbarui.');
     }
@@ -200,6 +205,13 @@ class RecurringExpenseController extends Controller
      */
     private function validatePayload(Request $request, int $familyId): array
     {
+        InputNormalizer::mergeInto($request, [
+            'amount' => 'currency',
+            'next_due_date' => 'date',
+            'wallet_id' => 'nullableId',
+            'category_id' => 'nullableId',
+        ]);
+
         return $request->validate([
             'title' => ['required', 'string', 'max:120'],
             'wallet_id' => [
@@ -216,15 +228,20 @@ class RecurringExpenseController extends Controller
             ],
             'amount' => ['required', 'numeric', 'gt:0', 'max:999999999999.99'],
             'frequency' => ['required', 'in:weekly,monthly,yearly'],
-            'next_due_date' => ['required', 'date'],
+            'next_due_date' => ['required', 'date_format:Y-m-d'],
             'auto_record' => ['sometimes', 'boolean'],
         ], [
             'title.required' => 'Nama tagihan rutin wajib diisi.',
             'wallet_id.required' => 'Pilih dompet pembayaran.',
+            'wallet_id.exists' => 'Dompet pembayaran tidak ditemukan dalam keluarga Anda.',
             'category_id.required' => 'Pilih kategori pengeluaran.',
+            'category_id.exists' => 'Kategori pengeluaran tidak ditemukan dalam keluarga Anda.',
             'amount.required' => 'Nominal tagihan wajib diisi.',
+            'amount.numeric' => 'Nominal tagihan harus berupa angka.',
             'amount.gt' => 'Nominal harus lebih dari Rp 0.',
+            'frequency.in' => 'Frekuensi tagihan tidak valid.',
             'next_due_date.required' => 'Tanggal jatuh tempo berikutnya wajib diisi.',
+            'next_due_date.date_format' => 'Format tanggal jatuh tempo harus YYYY-MM-DD.',
         ]);
     }
 }

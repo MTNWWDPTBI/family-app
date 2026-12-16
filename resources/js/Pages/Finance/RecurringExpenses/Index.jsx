@@ -1,13 +1,16 @@
+import FormErrorSummary from '@/Components/FormErrorSummary';
 import PlanningTabs from '@/Components/PlanningTabs';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
 import {
     formatDateId,
     formatNumericInput,
     formatRupiah,
+    normalizeDateForSubmit,
+    parseCurrencyForSubmit,
     stripNonDigits,
     todayIso,
 } from '@/utils/format';
-import { Head, router, useForm } from '@inertiajs/react';
+import { Head, Link, router, useForm } from '@inertiajs/react';
 import {
     CalendarClock,
     CheckCircle2,
@@ -41,16 +44,25 @@ export default function RecurringExpensesIndex({
     const [editingItem, setEditingItem] = useState(null);
     const [payingId, setPayingId] = useState(null);
 
-    const { data, setData, post, patch, processing, errors, reset, clearErrors } =
-        useForm({
-            title: '',
-            wallet_id: wallets[0]?.id ? String(wallets[0].id) : '',
-            category_id: categories[0]?.id ? String(categories[0].id) : '',
-            amount: '',
-            frequency: 'monthly',
-            next_due_date: todayIso(),
-            auto_record: false,
-        });
+    const {
+        data,
+        setData,
+        post,
+        patch,
+        processing,
+        errors,
+        reset,
+        clearErrors,
+        transform,
+    } = useForm({
+        title: '',
+        wallet_id: wallets[0]?.id ? String(wallets[0].id) : '',
+        category_id: categories[0]?.id ? String(categories[0].id) : '',
+        amount: '',
+        frequency: 'monthly',
+        next_due_date: todayIso(),
+        auto_record: false,
+    });
 
     useEffect(() => {
         if (!modalOpen) return;
@@ -97,6 +109,12 @@ export default function RecurringExpensesIndex({
 
     const handleSubmit = (e) => {
         e.preventDefault();
+
+        transform((payload) => ({
+            ...payload,
+            amount: parseCurrencyForSubmit(payload.amount),
+            next_due_date: normalizeDateForSubmit(payload.next_due_date),
+        }));
 
         const options = {
             preserveScroll: true,
@@ -330,7 +348,36 @@ export default function RecurringExpensesIndex({
                             </button>
                         </div>
 
+                        {wallets.length === 0 || categories.length === 0 ? (
+                            <div className="space-y-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950">
+                                <p className="font-semibold">
+                                    Data dompet atau kategori belum tersedia
+                                </p>
+                                <p className="text-xs text-amber-900">
+                                    Pastikan Anda sudah memiliki minimal 1 dompet aktif dan 1 kategori pengeluaran sebelum menambahkan tagihan rutin.
+                                </p>
+                                <div className="flex flex-wrap gap-2">
+                                    {wallets.length === 0 && (
+                                        <Link
+                                            href={route('wallets.index')}
+                                            className="inline-flex min-h-[44px] flex-1 items-center justify-center rounded-lg bg-teal-700 px-4 py-2 text-sm font-semibold text-white hover:bg-teal-800"
+                                        >
+                                            Buat Dompet
+                                        </Link>
+                                    )}
+                                    {categories.length === 0 && (
+                                        <Link
+                                            href={route('family.settings')}
+                                            className="inline-flex min-h-[44px] flex-1 items-center justify-center rounded-lg bg-teal-700 px-4 py-2 text-sm font-semibold text-white hover:bg-teal-800"
+                                        >
+                                            Buat Kategori
+                                        </Link>
+                                    )}
+                                </div>
+                            </div>
+                        ) : (
                         <form onSubmit={handleSubmit} className="space-y-4">
+                            <FormErrorSummary errors={errors} />
                             <div>
                                 <label
                                     htmlFor="rec-title"
@@ -518,6 +565,7 @@ export default function RecurringExpensesIndex({
                                 </button>
                             </div>
                         </form>
+                        )}
                     </div>
                 </div>
             )}

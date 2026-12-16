@@ -26,14 +26,16 @@ export default function AuthenticatedLayout({ header, children }) {
     const family = auth.family;
 
     const [quickAddOpen, setQuickAddOpen] = useState(false);
-    const [toastMessage, setToastMessage] = useState('');
+    const [toast, setToast] = useState({ message: '', type: 'success' });
     const [isNavigating, setIsNavigating] = useState(false);
 
     useEffect(() => {
-        if (flash?.status) {
-            setToastMessage(flash.status);
+        if (flash?.error) {
+            setToast({ message: flash.error, type: 'error' });
+        } else if (flash?.status) {
+            setToast({ message: flash.status, type: 'success' });
         }
-    }, [flash?.status]);
+    }, [flash?.status, flash?.error]);
 
     useEffect(() => {
         const handleOpenQuickAdd = () => setQuickAddOpen(true);
@@ -167,9 +169,9 @@ export default function AuthenticatedLayout({ header, children }) {
         <div className="min-h-screen bg-slate-50 text-slate-900">
             <OfflineBanner />
             <ToastNotification
-                message={toastMessage}
-                type="success"
-                onClose={() => setToastMessage('')}
+                message={toast.message}
+                type={toast.type}
+                onClose={() => setToast({ message: '', type: 'success' })}
             />
 
             {/* Desktop Sidebar (>= 768px) */}

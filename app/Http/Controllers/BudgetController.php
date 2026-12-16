@@ -5,9 +5,11 @@ namespace App\Http\Controllers;
 use App\Models\Budget;
 use App\Models\Category;
 use App\Models\Transaction;
+use App\Support\InputNormalizer;
 use Carbon\Carbon;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -107,6 +109,11 @@ class BudgetController extends Controller
     {
         $familyId = (int) $request->user()->family_id;
 
+        InputNormalizer::mergeInto($request, [
+            'amount_limit' => 'currency',
+            'category_id' => 'nullableId',
+        ]);
+
         $validated = $request->validate([
             'category_id' => [
                 'required',
@@ -120,21 +127,27 @@ class BudgetController extends Controller
             'amount_limit' => ['required', 'numeric', 'gt:0', 'max:999999999999.99'],
         ], [
             'category_id.required' => 'Pilih kategori pengeluaran.',
+            'category_id.exists' => 'Kategori pengeluaran tidak ditemukan dalam keluarga Anda.',
+            'period_month.between' => 'Bulan anggaran harus antara 1 sampai 12.',
+            'period_year.between' => 'Tahun anggaran tidak valid.',
             'amount_limit.required' => 'Batas anggaran wajib diisi.',
+            'amount_limit.numeric' => 'Batas anggaran harus berupa angka.',
             'amount_limit.gt' => 'Batas anggaran harus lebih dari Rp 0.',
         ]);
 
-        Budget::updateOrCreate(
-            [
-                'family_id' => $familyId,
-                'category_id' => (int) $validated['category_id'],
-                'period_month' => (int) $validated['period_month'],
-                'period_year' => (int) $validated['period_year'],
-            ],
-            [
-                'amount_limit' => round((float) $validated['amount_limit'], 2),
-            ]
-        );
+        DB::transaction(function () use ($familyId, $validated): void {
+            Budget::updateOrCreate(
+                [
+                    'family_id' => $familyId,
+                    'category_id' => (int) $validated['category_id'],
+                    'period_month' => (int) $validated['period_month'],
+                    'period_year' => (int) $validated['period_year'],
+                ],
+                [
+                    'amount_limit' => round((float) $validated['amount_limit'], 2),
+                ]
+            );
+        });
 
         return back()->with('status', 'Pos anggaran bulanan berhasil disimpan.');
     }

@@ -1,13 +1,16 @@
+import FormErrorSummary from '@/Components/FormErrorSummary';
 import PlanningTabs from '@/Components/PlanningTabs';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
 import {
     formatDateId,
     formatNumericInput,
     formatRupiah,
+    normalizeDateForSubmit,
+    parseCurrencyForSubmit,
     stripNonDigits,
     todayIso,
 } from '@/utils/format';
-import { Head, router, useForm, usePage } from '@inertiajs/react';
+import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
 import confetti from 'canvas-confetti';
 import {
     CheckCircle2,
@@ -142,6 +145,19 @@ export default function SavingGoalsIndex({ goals, wallets, summary }) {
     const handleGoalSubmit = (e) => {
         e.preventDefault();
 
+        goalForm.transform((payload) => ({
+            ...payload,
+            target_amount: parseCurrencyForSubmit(payload.target_amount),
+            current_amount: parseCurrencyForSubmit(payload.current_amount, {
+                defaultValue: 0,
+            }),
+            start_date: normalizeDateForSubmit(payload.start_date),
+            deadline_date: payload.deadline_date
+                ? normalizeDateForSubmit(payload.deadline_date)
+                : null,
+            linked_wallet_id: payload.linked_wallet_id || null,
+        }));
+
         const options = {
             preserveScroll: true,
             onSuccess: () => {
@@ -160,6 +176,22 @@ export default function SavingGoalsIndex({ goals, wallets, summary }) {
     const handleDepositSubmit = (e) => {
         e.preventDefault();
         if (!depositGoal) return;
+
+        depositForm.transform((payload) => {
+            const cleaned = {
+                mode: payload.mode,
+                amount: parseCurrencyForSubmit(payload.amount),
+                wallet_id: payload.wallet_id,
+                transaction_date: normalizeDateForSubmit(
+                    payload.transaction_date,
+                ),
+                note: payload.note ?? '',
+            };
+            if (payload.mode === 'transfer') {
+                cleaned.destination_wallet_id = payload.destination_wallet_id;
+            }
+            return cleaned;
+        });
 
         depositForm.post(route('saving-goals.contribute', depositGoal.id), {
             preserveScroll: true,
@@ -452,6 +484,7 @@ export default function SavingGoalsIndex({ goals, wallets, summary }) {
                         </div>
 
                         <form onSubmit={handleGoalSubmit} className="space-y-4">
+                            <FormErrorSummary errors={goalForm.errors} />
                             <div>
                                 <label
                                     htmlFor="goal-title"
@@ -564,6 +597,11 @@ export default function SavingGoalsIndex({ goals, wallets, summary }) {
                                         required
                                         className="mt-1.5 block min-h-[44px] w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-teal-700 focus:outline-none focus:ring-2 focus:ring-teal-700/20"
                                     />
+                                    {goalForm.errors.start_date && (
+                                        <p role="alert" className="mt-1 text-sm font-medium text-red-700">
+                                            {goalForm.errors.start_date}
+                                        </p>
+                                    )}
                                 </div>
 
                                 <div>
@@ -682,7 +720,24 @@ export default function SavingGoalsIndex({ goals, wallets, summary }) {
                             </button>
                         </div>
 
+                        {wallets.length === 0 ? (
+                            <div className="space-y-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950">
+                                <p className="font-semibold">
+                                    Belum ada dompet aktif
+                                </p>
+                                <p className="text-xs text-amber-900">
+                                    Tambahkan dompet terlebih dahulu agar Anda dapat menyetor dana ke target tabungan ini.
+                                </p>
+                                <Link
+                                    href={route('wallets.index')}
+                                    className="inline-flex min-h-[44px] w-full items-center justify-center rounded-lg bg-teal-700 px-4 py-2 text-sm font-semibold text-white hover:bg-teal-800"
+                                >
+                                    Buat Dompet Sekarang
+                                </Link>
+                            </div>
+                        ) : (
                         <form onSubmit={handleDepositSubmit} className="space-y-4">
+                            <FormErrorSummary errors={depositForm.errors} />
                             <fieldset>
                                 <legend className="block text-sm font-medium text-slate-900">
                                     Metode Setoran
@@ -773,9 +828,32 @@ export default function SavingGoalsIndex({ goals, wallets, summary }) {
                                     <select
                                         id="dep-wallet"
                                         value={depositForm.data.wallet_id}
-                                        onChange={(e) =>
-                                            depositForm.setData('wallet_id', e.target.value)
-                                        }
+                                        onChange={(e) => {
+                                            const nextSource = e.target.value;
+                                            let nextDest =
+                                                depositForm.data
+                                                    .destination_wallet_id;
+                                            if (
+                                                depositForm.data.mode ===
+                                                    'transfer' &&
+                                                String(nextDest) ===
+                                                    String(nextSource)
+                                            ) {
+                                                const other = wallets.find(
+                                                    (w) =>
+                                                        String(w.id) !==
+                                                        String(nextSource),
+                                                );
+                                                nextDest = other
+                                                    ? String(other.id)
+                                                    : '';
+                                            }
+                                            depositForm.setData((prev) => ({
+                                                ...prev,
+                                                wallet_id: nextSource,
+                                                destination_wallet_id: nextDest,
+                                            }));
+                                        }}
                                         required
                                         className="mt-1.5 block min-h-[44px] w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-teal-700 focus:outline-none focus:ring-2 focus:ring-teal-700/20"
                                     >
@@ -857,6 +935,11 @@ export default function SavingGoalsIndex({ goals, wallets, summary }) {
                                         required
                                         className="mt-1.5 block min-h-[44px] w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-teal-700 focus:outline-none focus:ring-2 focus:ring-teal-700/20"
                                     />
+                                    {depositForm.errors.transaction_date && (
+                                        <p role="alert" className="mt-1 text-sm font-medium text-red-700">
+                                            {depositForm.errors.transaction_date}
+                                        </p>
+                                    )}
                                 </div>
 
                                 <div>
@@ -876,8 +959,27 @@ export default function SavingGoalsIndex({ goals, wallets, summary }) {
                                         placeholder="Contoh: Setoran gaji bulan ini"
                                         className="mt-1.5 block min-h-[44px] w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-teal-700 focus:outline-none focus:ring-2 focus:ring-teal-700/20"
                                     />
+                                    {depositForm.errors.note && (
+                                        <p role="alert" className="mt-1 text-sm font-medium text-red-700">
+                                            {depositForm.errors.note}
+                                        </p>
+                                    )}
                                 </div>
                             </div>
+
+                            {depositForm.data.mode === 'transfer' &&
+                                wallets.length < 2 && (
+                                    <div
+                                        role="alert"
+                                        className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-950"
+                                    >
+                                        Mode Transfer Antar-Dompet membutuhkan minimal 2 dompet aktif. Pilih mode{' '}
+                                        <span className="font-semibold">
+                                            Alokasi Langsung
+                                        </span>{' '}
+                                        atau tambahkan dompet baru terlebih dahulu.
+                                    </div>
+                                )}
 
                             <div className="flex flex-col-reverse gap-2 pt-2 sm:flex-row sm:justify-end">
                                 <button
@@ -889,7 +991,11 @@ export default function SavingGoalsIndex({ goals, wallets, summary }) {
                                 </button>
                                 <button
                                     type="submit"
-                                    disabled={depositForm.processing}
+                                    disabled={
+                                        depositForm.processing ||
+                                        (depositForm.data.mode === 'transfer' &&
+                                            wallets.length < 2)
+                                    }
                                     className="inline-flex min-h-[44px] items-center justify-center rounded-lg bg-teal-700 px-5 py-2 text-sm font-semibold text-white hover:bg-teal-800 disabled:bg-slate-400"
                                 >
                                     {depositForm.processing
@@ -898,6 +1004,7 @@ export default function SavingGoalsIndex({ goals, wallets, summary }) {
                                 </button>
                             </div>
                         </form>
+                        )}
                     </div>
                 </div>
             )}

@@ -1,13 +1,18 @@
 import AnimatedNumber from '@/Components/AnimatedNumber';
+import FormErrorSummary from '@/Components/FormErrorSummary';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
 import {
     formatDateId,
     formatNumericInput,
     formatRupiah,
+    normalizeDateForSubmit,
+    normalizeDecimalForSubmit,
+    parseCurrencyForSubmit,
+    sanitizeDecimalInput,
     stripNonDigits,
     todayIso,
 } from '@/utils/format';
-import { Head, router, useForm } from '@inertiajs/react';
+import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
 import {
     Camera,
     Droplets,
@@ -95,27 +100,36 @@ export default function UtilitiesIndex({
         return match ?? expenseCategories[0] ?? null;
     }, [expenseCategories]);
 
-    const { data, setData, post, processing, errors, reset, clearErrors } =
-        useForm({
-            utility_type: activeTab,
-            meter_name: currentDefault.meter_name || '',
-            reading_type: currentDefault.reading_type || 'postpaid',
-            is_topup: false,
-            reading_value: '',
-            rate_per_unit:
-                currentDefault.rate_per_unit !== null &&
-                currentDefault.rate_per_unit !== undefined
-                    ? String(Math.round(Number(currentDefault.rate_per_unit)))
-                    : '',
-            reading_date: todayIso(),
-            photo: null,
-            note: '',
-            record_as_expense: false,
-            wallet_id: wallets[0]?.id ? String(wallets[0].id) : '',
-            category_id: defaultUtilityCategory
-                ? String(defaultUtilityCategory.id)
+    const { url: currentUrl } = usePage();
+    const {
+        data,
+        setData,
+        post,
+        processing,
+        errors,
+        reset,
+        clearErrors,
+        transform,
+    } = useForm({
+        utility_type: activeTab,
+        meter_name: currentDefault.meter_name || '',
+        reading_type: currentDefault.reading_type || 'postpaid',
+        is_topup: false,
+        reading_value: '',
+        rate_per_unit:
+            currentDefault.rate_per_unit !== null &&
+            currentDefault.rate_per_unit !== undefined
+                ? String(Math.round(Number(currentDefault.rate_per_unit)))
                 : '',
-        });
+        reading_date: todayIso(),
+        photo: null,
+        note: '',
+        record_as_expense: false,
+        wallet_id: wallets[0]?.id ? String(wallets[0].id) : '',
+        category_id: defaultUtilityCategory
+            ? String(defaultUtilityCategory.id)
+            : '',
+    });
 
     useEffect(() => {
         if (!data.photo) {
@@ -131,8 +145,22 @@ export default function UtilitiesIndex({
         const params = new URLSearchParams(window.location.search);
         if (params.get('action') === 'record') {
             openRecordModal(activeTab);
+            params.delete('action');
+            const cleanQuery = params.toString();
+            window.history.replaceState(
+                window.history.state,
+                '',
+                `${window.location.pathname}${cleanQuery ? `?${cleanQuery}` : ''}`,
+            );
         }
-    }, []);
+    }, [currentUrl]);
+
+    useEffect(() => {
+        const handleOpenModal = () => openRecordModal(activeTab);
+        window.addEventListener('open-utility-modal', handleOpenModal);
+        return () =>
+            window.removeEventListener('open-utility-modal', handleOpenModal);
+    }, [activeTab, meterFilter, defaults, meterSnapshots, wallets]);
 
     useEffect(() => {
         if (!modalOpen && !previewPhoto) return;
@@ -237,11 +265,13 @@ export default function UtilitiesIndex({
     const meterSuggestions = Object.keys(typeSnapshots);
 
     const livePreview = useMemo(() => {
-        const currentVal = parseFloat(String(data.reading_value).replace(',', '.'));
+        const normalizedVal = normalizeDecimalForSubmit(data.reading_value);
+        const currentVal = parseFloat(normalizedVal);
         if (Number.isNaN(currentVal)) return null;
 
         const prevVal = matchedMeterSnapshot?.last_reading_value ?? null;
-        const rate = data.rate_per_unit ? Number(data.rate_per_unit) : null;
+        const rateNum = parseCurrencyForSubmit(data.rate_per_unit);
+        const rate = rateNum !== '' ? Number(rateNum) : null;
 
         let usage = 0;
         if (data.reading_type === 'prepaid' && data.is_topup) {
@@ -265,6 +295,39 @@ export default function UtilitiesIndex({
 
     const handleSubmit = (e) => {
         e.preventDefault();
+
+        transform((payload) => {
+            const ratePerUnit = parseCurrencyForSubmit(payload.rate_per_unit);
+            const cleaned = {
+                utility_type: payload.utility_type,
+                meter_name: payload.meter_name,
+                reading_type:
+                    payload.utility_type === 'water'
+                        ? 'postpaid'
+                        : payload.reading_type,
+                is_topup: payload.is_topup ? 1 : 0,
+                reading_value: normalizeDecimalForSubmit(payload.reading_value),
+                reading_date: normalizeDateForSubmit(payload.reading_date),
+                note: payload.note ?? '',
+                record_as_expense: payload.record_as_expense ? 1 : 0,
+            };
+
+            if (ratePerUnit !== '') {
+                cleaned.rate_per_unit = ratePerUnit;
+            }
+
+            if (payload.photo instanceof File) {
+                cleaned.photo = payload.photo;
+            }
+
+            if (payload.record_as_expense) {
+                cleaned.wallet_id = payload.wallet_id;
+                cleaned.category_id = payload.category_id;
+            }
+
+            return cleaned;
+        });
+
         post(route('utilities.store'), {
             forceFormData: true,
             preserveScroll: true,
@@ -723,6 +786,7 @@ export default function UtilitiesIndex({
                         </div>
 
                         <form onSubmit={handleSubmit} className="space-y-4">
+                            <FormErrorSummary errors={errors} />
                             <div className="grid grid-cols-2 gap-2.5">
                                 {[
                                     { value: 'electricity', label: 'Listrik (kWh)' },
@@ -870,15 +934,19 @@ export default function UtilitiesIndex({
                                     </label>
                                     <input
                                         id="util-value"
-                                        type="number"
-                                        step="0.01"
-                                        min="0"
+                                        type="text"
                                         inputMode="decimal"
+                                        autoComplete="off"
                                         value={data.reading_value}
                                         onChange={(e) =>
-                                            setData('reading_value', e.target.value)
+                                            setData(
+                                                'reading_value',
+                                                sanitizeDecimalInput(
+                                                    e.target.value,
+                                                ),
+                                            )
                                         }
-                                        placeholder="Contoh: 1245.5"
+                                        placeholder="Contoh: 1245,5"
                                         required
                                         className="mt-1.5 block min-h-[48px] w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-base font-semibold text-slate-900 focus:border-teal-700 focus:outline-none focus:ring-2 focus:ring-teal-700/20"
                                     />
@@ -906,6 +974,11 @@ export default function UtilitiesIndex({
                                         required
                                         className="mt-1.5 block min-h-[48px] w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-teal-700 focus:outline-none focus:ring-2 focus:ring-teal-700/20"
                                     />
+                                    {errors.reading_date && (
+                                        <p role="alert" className="mt-1 text-sm font-medium text-red-700">
+                                            {errors.reading_date}
+                                        </p>
+                                    )}
                                 </div>
                             </div>
 
@@ -970,6 +1043,11 @@ export default function UtilitiesIndex({
                                             className="block min-h-[44px] w-full rounded-xl border border-slate-300 py-2 pl-11 pr-3.5 text-sm font-semibold text-slate-900 focus:border-teal-700 focus:outline-none focus:ring-2 focus:ring-teal-700/20"
                                         />
                                     </div>
+                                    {errors.rate_per_unit && (
+                                        <p role="alert" className="mt-1 text-sm font-medium text-red-700">
+                                            {errors.rate_per_unit}
+                                        </p>
+                                    )}
                                 </div>
 
                                 <div>
@@ -987,6 +1065,11 @@ export default function UtilitiesIndex({
                                         placeholder="Contoh: Isi token Rp 200.000"
                                         className="mt-1.5 block min-h-[44px] w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm text-slate-900 focus:border-teal-700 focus:outline-none focus:ring-2 focus:ring-teal-700/20"
                                     />
+                                    {errors.note && (
+                                        <p role="alert" className="mt-1 text-sm font-medium text-red-700">
+                                            {errors.note}
+                                        </p>
+                                    )}
                                 </div>
                             </div>
 
@@ -1106,6 +1189,11 @@ export default function UtilitiesIndex({
                                                         </option>
                                                     ))}
                                                 </select>
+                                                {errors.wallet_id && (
+                                                    <p role="alert" className="mt-1 text-xs font-medium text-red-700">
+                                                        {errors.wallet_id}
+                                                    </p>
+                                                )}
                                             </div>
                                             <div>
                                                 <label
@@ -1129,6 +1217,11 @@ export default function UtilitiesIndex({
                                                         </option>
                                                     ))}
                                                 </select>
+                                                {errors.category_id && (
+                                                    <p role="alert" className="mt-1 text-xs font-medium text-red-700">
+                                                        {errors.category_id}
+                                                    </p>
+                                                )}
                                             </div>
                                         </div>
                                     )}

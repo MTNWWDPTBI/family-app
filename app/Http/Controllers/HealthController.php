@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\FamilyMember;
 use App\Models\HealthLog;
+use App\Support\InputNormalizer;
 use Carbon\Carbon;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -182,15 +183,21 @@ class HealthController extends Controller
         $familyId = (int) $request->user()->family_id;
         $validated = $this->validateMemberPayload($request);
 
-        $member = FamilyMember::create([
-            'family_id' => $familyId,
-            'user_id' => null,
-            'name' => trim($validated['name']),
-            'birth_date' => $validated['birth_date'] ?: null,
-            'gender' => $validated['gender'],
-            'height_cm' => $validated['height_cm'] !== null && $validated['height_cm'] !== '' ? round((float) $validated['height_cm'], 2) : null,
-            'target_weight_kg' => $validated['target_weight_kg'] !== null && $validated['target_weight_kg'] !== '' ? round((float) $validated['target_weight_kg'], 2) : null,
-        ]);
+        $member = DB::transaction(function () use ($familyId, $validated): FamilyMember {
+            return FamilyMember::create([
+                'family_id' => $familyId,
+                'user_id' => null,
+                'name' => trim($validated['name']),
+                'birth_date' => ! empty($validated['birth_date']) ? $validated['birth_date'] : null,
+                'gender' => $validated['gender'],
+                'height_cm' => isset($validated['height_cm']) && $validated['height_cm'] !== '' && $validated['height_cm'] !== null
+                    ? round((float) $validated['height_cm'], 2)
+                    : null,
+                'target_weight_kg' => isset($validated['target_weight_kg']) && $validated['target_weight_kg'] !== '' && $validated['target_weight_kg'] !== null
+                    ? round((float) $validated['target_weight_kg'], 2)
+                    : null,
+            ]);
+        });
 
         return redirect()
             ->route('health.index', ['member_id' => $member->id])
@@ -205,13 +212,19 @@ class HealthController extends Controller
 
         $validated = $this->validateMemberPayload($request);
 
-        $familyMember->update([
-            'name' => trim($validated['name']),
-            'birth_date' => $validated['birth_date'] ?: null,
-            'gender' => $validated['gender'],
-            'height_cm' => $validated['height_cm'] !== null && $validated['height_cm'] !== '' ? round((float) $validated['height_cm'], 2) : null,
-            'target_weight_kg' => $validated['target_weight_kg'] !== null && $validated['target_weight_kg'] !== '' ? round((float) $validated['target_weight_kg'], 2) : null,
-        ]);
+        DB::transaction(function () use ($familyMember, $validated): void {
+            $familyMember->update([
+                'name' => trim($validated['name']),
+                'birth_date' => ! empty($validated['birth_date']) ? $validated['birth_date'] : null,
+                'gender' => $validated['gender'],
+                'height_cm' => isset($validated['height_cm']) && $validated['height_cm'] !== '' && $validated['height_cm'] !== null
+                    ? round((float) $validated['height_cm'], 2)
+                    : null,
+                'target_weight_kg' => isset($validated['target_weight_kg']) && $validated['target_weight_kg'] !== '' && $validated['target_weight_kg'] !== null
+                    ? round((float) $validated['target_weight_kg'], 2)
+                    : null,
+            ]);
+        });
 
         return redirect()
             ->route('health.index', ['member_id' => $familyMember->id])
@@ -243,13 +256,25 @@ class HealthController extends Controller
     {
         $familyId = (int) $request->user()->family_id;
 
+        if (! $request->filled('member_id') && $request->filled('family_member_id')) {
+            $request->merge(['member_id' => $request->input('family_member_id')]);
+        }
+
+        InputNormalizer::mergeInto($request, [
+            'member_id' => 'nullableId',
+            'log_date' => 'date',
+            'weight_kg' => 'decimal',
+            'height_cm' => 'decimal',
+            'body_temp' => 'decimal',
+        ]);
+
         $validated = $request->validate([
             'member_id' => [
                 'required',
                 'integer',
                 Rule::exists('family_members', 'id')->where('family_id', $familyId),
             ],
-            'log_date' => ['required', 'date'],
+            'log_date' => ['required', 'date_format:Y-m-d'],
             'condition_type' => ['required', 'in:routine_check,sick,checkup'],
             'weight_kg' => ['nullable', 'numeric', 'min:0.5', 'max:350'],
             'height_cm' => ['nullable', 'numeric', 'min:20', 'max:260'],
@@ -258,10 +283,19 @@ class HealthController extends Controller
             'notes' => ['nullable', 'string', 'max:1000'],
         ], [
             'member_id.required' => 'Pilih anggota keluarga terlebih dahulu.',
+            'member_id.exists' => 'Anggota keluarga yang dipilih tidak ditemukan.',
             'log_date.required' => 'Tanggal pencatatan wajib diisi.',
-            'weight_kg.numeric' => 'Berat badan harus berupa angka.',
-            'height_cm.numeric' => 'Tinggi badan harus berupa angka.',
-            'body_temp.numeric' => 'Suhu tubuh harus berupa angka.',
+            'log_date.date_format' => 'Format tanggal pencatatan harus YYYY-MM-DD.',
+            'condition_type.in' => 'Jenis kondisi kesehatan tidak valid.',
+            'weight_kg.numeric' => 'Berat badan harus berupa angka (contoh: 64.5).',
+            'weight_kg.min' => 'Berat badan minimal 0.5 kg.',
+            'weight_kg.max' => 'Berat badan maksimal 350 kg.',
+            'height_cm.numeric' => 'Tinggi badan harus berupa angka (contoh: 168.5).',
+            'height_cm.min' => 'Tinggi badan minimal 20 cm.',
+            'height_cm.max' => 'Tinggi badan maksimal 260 cm.',
+            'body_temp.numeric' => 'Suhu tubuh harus berupa angka (contoh: 36.5).',
+            'body_temp.min' => 'Suhu tubuh minimal 30 °C.',
+            'body_temp.max' => 'Suhu tubuh maksimal 45 °C.',
         ]);
 
         DB::transaction(function () use ($familyId, $validated): void {
@@ -332,16 +366,30 @@ class HealthController extends Controller
      */
     private function validateMemberPayload(Request $request): array
     {
+        InputNormalizer::mergeInto($request, [
+            'birth_date' => 'date',
+            'height_cm' => 'decimal',
+            'target_weight_kg' => 'decimal',
+        ]);
+
         return $request->validate([
             'name' => ['required', 'string', 'max:100'],
-            'birth_date' => ['nullable', 'date', 'before_or_equal:today'],
+            'birth_date' => ['nullable', 'date_format:Y-m-d', 'before_or_equal:today'],
             'gender' => ['required', 'in:male,female'],
             'height_cm' => ['nullable', 'numeric', 'min:20', 'max:260'],
             'target_weight_kg' => ['nullable', 'numeric', 'min:1', 'max:300'],
         ], [
             'name.required' => 'Nama anggota keluarga wajib diisi.',
+            'birth_date.date_format' => 'Format tanggal lahir harus YYYY-MM-DD.',
             'birth_date.before_or_equal' => 'Tanggal lahir tidak boleh melebihi hari ini.',
             'gender.required' => 'Pilih jenis kelamin.',
+            'gender.in' => 'Pilihan jenis kelamin tidak valid.',
+            'height_cm.numeric' => 'Tinggi badan harus berupa angka (contoh: 168.5).',
+            'height_cm.min' => 'Tinggi badan minimal 20 cm.',
+            'height_cm.max' => 'Tinggi badan maksimal 260 cm.',
+            'target_weight_kg.numeric' => 'Target berat badan harus berupa angka.',
+            'target_weight_kg.min' => 'Target berat badan minimal 1 kg.',
+            'target_weight_kg.max' => 'Target berat badan maksimal 300 kg.',
         ]);
     }
 

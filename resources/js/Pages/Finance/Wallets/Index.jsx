@@ -1,9 +1,12 @@
 import AnimatedNumber from '@/Components/AnimatedNumber';
 import FinanceTabs from '@/Components/FinanceTabs';
+import FormErrorSummary from '@/Components/FormErrorSummary';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
 import {
     formatNumericInput,
     formatRupiah,
+    normalizeDateForSubmit,
+    parseCurrencyForSubmit,
     stripNonDigits,
     todayIso,
     WALLET_TYPE_LABELS,
@@ -39,14 +42,23 @@ export default function WalletsIndex({ wallets, summary }) {
 
     const activeWallets = wallets.filter((w) => w.is_active);
 
-    const { data, setData, post, patch, processing, errors, reset, clearErrors } =
-        useForm({
-            name: '',
-            type: 'bank',
-            ownership: 'shared',
-            initial_balance: '0',
-            is_active: true,
-        });
+    const {
+        data,
+        setData,
+        post,
+        patch,
+        processing,
+        errors,
+        reset,
+        clearErrors,
+        transform,
+    } = useForm({
+        name: '',
+        type: 'bank',
+        ownership: 'shared',
+        initial_balance: '0',
+        is_active: true,
+    });
 
     const transferForm = useForm({
         type: 'transfer',
@@ -90,6 +102,12 @@ export default function WalletsIndex({ wallets, summary }) {
 
     const handleTransferSubmit = (e) => {
         e.preventDefault();
+        transferForm.transform((payload) => ({
+            ...payload,
+            type: 'transfer',
+            amount: parseCurrencyForSubmit(payload.amount),
+            transaction_date: normalizeDateForSubmit(payload.transaction_date),
+        }));
         transferForm.post(route('transactions.store'), {
             preserveScroll: true,
             onSuccess: () => {
@@ -127,6 +145,13 @@ export default function WalletsIndex({ wallets, summary }) {
 
     const handleSubmit = (e) => {
         e.preventDefault();
+
+        transform((payload) => ({
+            ...payload,
+            initial_balance: parseCurrencyForSubmit(payload.initial_balance, {
+                defaultValue: 0,
+            }),
+        }));
 
         const payload = {
             preserveScroll: true,
@@ -359,6 +384,7 @@ export default function WalletsIndex({ wallets, summary }) {
                         </div>
 
                         <form onSubmit={handleSubmit} className="space-y-4">
+                            <FormErrorSummary errors={errors} />
                             <div>
                                 <label
                                     htmlFor="wallet-name"
@@ -545,6 +571,7 @@ export default function WalletsIndex({ wallets, summary }) {
                         </div>
 
                         <form onSubmit={handleTransferSubmit} className="space-y-4">
+                            <FormErrorSummary errors={transferForm.errors} />
                             <div>
                                 <label
                                     htmlFor="tf-source"
@@ -555,9 +582,30 @@ export default function WalletsIndex({ wallets, summary }) {
                                 <select
                                     id="tf-source"
                                     value={transferForm.data.wallet_id}
-                                    onChange={(e) =>
-                                        transferForm.setData('wallet_id', e.target.value)
-                                    }
+                                    onChange={(e) => {
+                                        const nextSource = e.target.value;
+                                        let nextDest =
+                                            transferForm.data
+                                                .destination_wallet_id;
+                                        if (
+                                            String(nextDest) ===
+                                            String(nextSource)
+                                        ) {
+                                            const other = activeWallets.find(
+                                                (w) =>
+                                                    String(w.id) !==
+                                                    String(nextSource),
+                                            );
+                                            nextDest = other
+                                                ? String(other.id)
+                                                : '';
+                                        }
+                                        transferForm.setData((prev) => ({
+                                            ...prev,
+                                            wallet_id: nextSource,
+                                            destination_wallet_id: nextDest,
+                                        }));
+                                    }}
                                     required
                                     className="mt-1.5 block min-h-[44px] w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-teal-700 focus:outline-none focus:ring-2 focus:ring-teal-700/20"
                                 >
@@ -672,6 +720,11 @@ export default function WalletsIndex({ wallets, summary }) {
                                         required
                                         className="mt-1.5 block min-h-[44px] w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-teal-700 focus:outline-none focus:ring-2 focus:ring-teal-700/20"
                                     />
+                                    {transferForm.errors.transaction_date && (
+                                        <p role="alert" className="mt-1 text-sm font-medium text-red-700">
+                                            {transferForm.errors.transaction_date}
+                                        </p>
+                                    )}
                                 </div>
 
                                 <div>
@@ -691,6 +744,11 @@ export default function WalletsIndex({ wallets, summary }) {
                                         placeholder="Contoh: Top-up GoPay"
                                         className="mt-1.5 block min-h-[44px] w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-teal-700 focus:outline-none focus:ring-2 focus:ring-teal-700/20"
                                     />
+                                    {transferForm.errors.note && (
+                                        <p role="alert" className="mt-1 text-sm font-medium text-red-700">
+                                            {transferForm.errors.note}
+                                        </p>
+                                    )}
                                 </div>
                             </div>
 

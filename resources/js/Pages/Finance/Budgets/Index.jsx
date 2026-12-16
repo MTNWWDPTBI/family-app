@@ -1,12 +1,14 @@
+import FormErrorSummary from '@/Components/FormErrorSummary';
 import PlanningTabs from '@/Components/PlanningTabs';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
 import {
     formatNumericInput,
     formatRupiah,
     MONTHS_LONG_ID,
+    parseCurrencyForSubmit,
     stripNonDigits,
 } from '@/utils/format';
-import { Head, router, useForm } from '@inertiajs/react';
+import { Head, Link, router, useForm } from '@inertiajs/react';
 import { AlertTriangle, Pencil, Plus, Trash2, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 
@@ -28,13 +30,21 @@ export default function BudgetsIndex({ filters, budgets, categories, summary }) 
 
     const [modalOpen, setModalOpen] = useState(false);
 
-    const { data, setData, post, processing, errors, reset, clearErrors } =
-        useForm({
-            category_id: categories[0]?.id ? String(categories[0].id) : '',
-            period_month: filters.month,
-            period_year: filters.year,
-            amount_limit: '',
-        });
+    const {
+        data,
+        setData,
+        post,
+        processing,
+        errors,
+        reset,
+        clearErrors,
+        transform,
+    } = useForm({
+        category_id: categories[0]?.id ? String(categories[0].id) : '',
+        period_month: filters.month,
+        period_year: filters.year,
+        amount_limit: '',
+    });
 
     useEffect(() => {
         if (!modalOpen) return;
@@ -91,6 +101,10 @@ export default function BudgetsIndex({ filters, budgets, categories, summary }) 
 
     const handleSubmit = (e) => {
         e.preventDefault();
+        transform((payload) => ({
+            ...payload,
+            amount_limit: parseCurrencyForSubmit(payload.amount_limit),
+        }));
         post(route('budgets.store'), {
             preserveScroll: true,
             onSuccess: () => {
@@ -378,7 +392,24 @@ export default function BudgetsIndex({ filters, budgets, categories, summary }) 
                             </button>
                         </div>
 
+                        {categories.length === 0 ? (
+                            <div className="space-y-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950">
+                                <p className="font-semibold">
+                                    Belum ada kategori pengeluaran
+                                </p>
+                                <p className="text-xs text-amber-900">
+                                    Buat kategori pengeluaran terlebih dahulu di Pengaturan Keluarga sebelum menetapkan pos anggaran bulanan.
+                                </p>
+                                <Link
+                                    href={route('family.settings')}
+                                    className="inline-flex min-h-[44px] w-full items-center justify-center rounded-lg bg-teal-700 px-4 py-2 text-sm font-semibold text-white hover:bg-teal-800"
+                                >
+                                    Kelola Kategori
+                                </Link>
+                            </div>
+                        ) : (
                         <form onSubmit={handleSubmit} className="space-y-4">
+                            <FormErrorSummary errors={errors} />
                             <div>
                                 <label
                                     htmlFor="budget-category"
@@ -453,13 +484,14 @@ export default function BudgetsIndex({ filters, budgets, categories, summary }) 
                                 </button>
                                 <button
                                     type="submit"
-                                    disabled={processing}
+                                    disabled={processing || categories.length === 0}
                                     className="inline-flex min-h-[44px] items-center justify-center rounded-lg bg-teal-700 px-5 py-2 text-sm font-semibold text-white hover:bg-teal-800 disabled:bg-slate-400"
                                 >
                                     {processing ? 'Menyimpan...' : 'Simpan Anggaran'}
                                 </button>
                             </div>
                         </form>
+                        )}
                     </div>
                 </div>
             )}

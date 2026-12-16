@@ -1,7 +1,14 @@
 import BmiGauge from '@/Components/BmiGauge';
+import FormErrorSummary from '@/Components/FormErrorSummary';
 import HealthTrendsChart from '@/Components/HealthTrendsChart';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
-import { formatDateId, todayIso } from '@/utils/format';
+import {
+    formatDateId,
+    normalizeDateForSubmit,
+    normalizeDecimalForSubmit,
+    sanitizeDecimalInput,
+    todayIso,
+} from '@/utils/format';
 import { Head, router, useForm, usePage } from '@inertiajs/react';
 import {
     Activity,
@@ -47,10 +54,12 @@ export default function HealthIndex({
     logs,
 }) {
     const { errors: pageErrors } = usePage().props;
+    const { url: currentUrl } = usePage();
 
     const [memberModalOpen, setMemberModalOpen] = useState(false);
     const [editingMember, setEditingMember] = useState(null);
     const [logModalOpen, setLogModalOpen] = useState(false);
+    const [emptyMemberNotice, setEmptyMemberNotice] = useState(false);
 
     const memberForm = useForm({
         name: '',
@@ -73,10 +82,39 @@ export default function HealthIndex({
 
     useEffect(() => {
         const params = new URLSearchParams(window.location.search);
-        if (params.get('action') === 'record' && activeProfile) {
-            openLogModal();
+        if (params.get('action') === 'record') {
+            if (activeProfile) {
+                openLogModal();
+            } else {
+                setEmptyMemberNotice(true);
+                openCreateMemberModal();
+            }
+            params.delete('action');
+            const cleanQuery = params.toString();
+            window.history.replaceState(
+                window.history.state,
+                '',
+                `${window.location.pathname}${cleanQuery ? `?${cleanQuery}` : ''}`,
+            );
         }
-    }, []);
+    }, [currentUrl]);
+
+    useEffect(() => {
+        const handleOpenHealthModal = () => {
+            if (activeProfile) {
+                openLogModal();
+            } else {
+                setEmptyMemberNotice(true);
+                openCreateMemberModal();
+            }
+        };
+        window.addEventListener('open-health-modal', handleOpenHealthModal);
+        return () =>
+            window.removeEventListener(
+                'open-health-modal',
+                handleOpenHealthModal,
+            );
+    }, [activeProfile]);
 
     useEffect(() => {
         if (!memberModalOpen && !logModalOpen) return;
@@ -141,10 +179,24 @@ export default function HealthIndex({
     const handleMemberSubmit = (e) => {
         e.preventDefault();
 
+        memberForm.transform((payload) => ({
+            ...payload,
+            birth_date: payload.birth_date
+                ? normalizeDateForSubmit(payload.birth_date)
+                : null,
+            height_cm: payload.height_cm
+                ? normalizeDecimalForSubmit(payload.height_cm)
+                : null,
+            target_weight_kg: payload.target_weight_kg
+                ? normalizeDecimalForSubmit(payload.target_weight_kg)
+                : null,
+        }));
+
         const options = {
             preserveScroll: true,
             onSuccess: () => {
                 memberForm.reset();
+                setEmptyMemberNotice(false);
                 setMemberModalOpen(false);
             },
         };
@@ -174,7 +226,11 @@ export default function HealthIndex({
     };
 
     const openLogModal = () => {
-        if (!activeProfile) return;
+        if (!activeProfile) {
+            setEmptyMemberNotice(true);
+            openCreateMemberModal();
+            return;
+        }
         logForm.clearErrors();
         logForm.setData({
             member_id: String(activeProfile.id),
@@ -191,6 +247,21 @@ export default function HealthIndex({
 
     const handleLogSubmit = (e) => {
         e.preventDefault();
+
+        logForm.transform((payload) => ({
+            ...payload,
+            log_date: normalizeDateForSubmit(payload.log_date),
+            weight_kg: payload.weight_kg
+                ? normalizeDecimalForSubmit(payload.weight_kg)
+                : null,
+            height_cm: payload.height_cm
+                ? normalizeDecimalForSubmit(payload.height_cm)
+                : null,
+            body_temp: payload.body_temp
+                ? normalizeDecimalForSubmit(payload.body_temp)
+                : null,
+        }));
+
         logForm.post(route('health.logs.store'), {
             preserveScroll: true,
             onSuccess: () => {
@@ -220,18 +291,32 @@ export default function HealthIndex({
         });
     };
 
+    const selectedLogMember = useMemo(
+        () =>
+            members.find(
+                (m) => String(m.id) === String(logForm.data.member_id),
+            ) ?? activeProfile,
+        [members, logForm.data.member_id, activeProfile],
+    );
+
     const liveBmiPreview = useMemo(() => {
-        const w = parseFloat(logForm.data.weight_kg);
+        const w = parseFloat(normalizeDecimalForSubmit(logForm.data.weight_kg));
         const h = parseFloat(
-            logForm.data.height_cm || activeProfile?.effective_height_cm || '',
+            normalizeDecimalForSubmit(logForm.data.height_cm) ||
+                String(
+                    selectedLogMember?.height_cm ??
+                        activeProfile?.effective_height_cm ??
+                        '',
+                ),
         );
         if (Number.isNaN(w) || Number.isNaN(h) || w <= 0 || h <= 0) {
             return null;
         }
-        return Number((w / ((h / 100) ** 2)).toFixed(1));
+        return Number((w / (h / 100) ** 2).toFixed(1));
     }, [
         logForm.data.weight_kg,
         logForm.data.height_cm,
+        selectedLogMember?.height_cm,
         activeProfile?.effective_height_cm,
     ]);
 
@@ -649,6 +734,15 @@ export default function HealthIndex({
                         </div>
 
                         <form onSubmit={handleMemberSubmit} className="space-y-4">
+                            {emptyMemberNotice && !editingMember && (
+                                <div
+                                    role="status"
+                                    className="rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs font-medium text-amber-950"
+                                >
+                                    Belum ada profil anggota keluarga. Buat profil anggota terlebih dahulu agar Anda bisa mencatat data kesehatan.
+                                </div>
+                            )}
+                            <FormErrorSummary errors={memberForm.errors} />
                             <div>
                                 <label
                                     htmlFor="member-name"
@@ -732,21 +826,26 @@ export default function HealthIndex({
                                     </label>
                                     <input
                                         id="member-height"
-                                        type="number"
-                                        step="0.1"
-                                        min="20"
-                                        max="260"
+                                        type="text"
                                         inputMode="decimal"
+                                        autoComplete="off"
                                         value={memberForm.data.height_cm}
                                         onChange={(e) =>
                                             memberForm.setData(
                                                 'height_cm',
-                                                e.target.value,
+                                                sanitizeDecimalInput(
+                                                    e.target.value,
+                                                ),
                                             )
                                         }
-                                        placeholder="Contoh: 168"
+                                        placeholder="Contoh: 168,5"
                                         className="mt-1.5 block min-h-[44px] w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm text-slate-900 focus:border-teal-700 focus:outline-none focus:ring-2 focus:ring-teal-700/20"
                                     />
+                                    {memberForm.errors.height_cm && (
+                                        <p role="alert" className="mt-1 text-sm font-medium text-red-700">
+                                            {memberForm.errors.height_cm}
+                                        </p>
+                                    )}
                                 </div>
 
                                 <div>
@@ -758,21 +857,26 @@ export default function HealthIndex({
                                     </label>
                                     <input
                                         id="member-target"
-                                        type="number"
-                                        step="0.1"
-                                        min="1"
-                                        max="300"
+                                        type="text"
                                         inputMode="decimal"
+                                        autoComplete="off"
                                         value={memberForm.data.target_weight_kg}
                                         onChange={(e) =>
                                             memberForm.setData(
                                                 'target_weight_kg',
-                                                e.target.value,
+                                                sanitizeDecimalInput(
+                                                    e.target.value,
+                                                ),
                                             )
                                         }
-                                        placeholder="Opsional"
+                                        placeholder="Opsional (contoh: 65,5)"
                                         className="mt-1.5 block min-h-[44px] w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm text-slate-900 focus:border-teal-700 focus:outline-none focus:ring-2 focus:ring-teal-700/20"
                                     />
+                                    {memberForm.errors.target_weight_kg && (
+                                        <p role="alert" className="mt-1 text-sm font-medium text-red-700">
+                                            {memberForm.errors.target_weight_kg}
+                                        </p>
+                                    )}
                                 </div>
                             </div>
 
@@ -838,6 +942,42 @@ export default function HealthIndex({
                         </div>
 
                         <form onSubmit={handleLogSubmit} className="space-y-4">
+                            <FormErrorSummary errors={logForm.errors} />
+
+                            {members.length > 1 && (
+                                <div>
+                                    <label
+                                        htmlFor="log-member"
+                                        className="block text-sm font-medium text-slate-900"
+                                    >
+                                        Anggota Keluarga
+                                    </label>
+                                    <select
+                                        id="log-member"
+                                        value={logForm.data.member_id}
+                                        onChange={(e) =>
+                                            logForm.setData(
+                                                'member_id',
+                                                e.target.value,
+                                            )
+                                        }
+                                        required
+                                        className="mt-1.5 block min-h-[44px] w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-teal-700 focus:outline-none focus:ring-2 focus:ring-teal-700/20"
+                                    >
+                                        {members.map((m) => (
+                                            <option key={m.id} value={m.id}>
+                                                {m.name}
+                                            </option>
+                                        ))}
+                                    </select>
+                                    {logForm.errors.member_id && (
+                                        <p role="alert" className="mt-1 text-sm font-medium text-red-700">
+                                            {logForm.errors.member_id}
+                                        </p>
+                                    )}
+                                </div>
+                            )}
+
                             <fieldset>
                                 <legend className="block text-sm font-medium text-slate-900">
                                     Jenis Kondisi
@@ -890,6 +1030,11 @@ export default function HealthIndex({
                                         required
                                         className="mt-1.5 block min-h-[44px] w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-teal-700 focus:outline-none focus:ring-2 focus:ring-teal-700/20"
                                     />
+                                    {logForm.errors.log_date && (
+                                        <p role="alert" className="mt-1 text-sm font-medium text-red-700">
+                                            {logForm.errors.log_date}
+                                        </p>
+                                    )}
                                 </div>
 
                                 <div>
@@ -901,16 +1046,19 @@ export default function HealthIndex({
                                     </label>
                                     <input
                                         id="log-weight"
-                                        type="number"
-                                        step="0.1"
-                                        min="0.5"
-                                        max="350"
+                                        type="text"
                                         inputMode="decimal"
+                                        autoComplete="off"
                                         value={logForm.data.weight_kg}
                                         onChange={(e) =>
-                                            logForm.setData('weight_kg', e.target.value)
+                                            logForm.setData(
+                                                'weight_kg',
+                                                sanitizeDecimalInput(
+                                                    e.target.value,
+                                                ),
+                                            )
                                         }
-                                        placeholder="Contoh: 64.5"
+                                        placeholder="Contoh: 64,5"
                                         className="mt-1.5 block min-h-[44px] w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm font-semibold text-slate-900 focus:border-teal-700 focus:outline-none focus:ring-2 focus:ring-teal-700/20"
                                     />
                                     {logForm.errors.weight_kg && (
@@ -925,9 +1073,17 @@ export default function HealthIndex({
                             {liveBmiPreview !== null && (
                                 <BmiGauge
                                     bmi={liveBmiPreview}
-                                    weightKg={logForm.data.weight_kg}
-                                    targetWeightKg={activeProfile.target_weight_kg}
-                                    isChild={activeProfile.is_child}
+                                    weightKg={normalizeDecimalForSubmit(
+                                        logForm.data.weight_kg,
+                                    )}
+                                    targetWeightKg={
+                                        selectedLogMember?.target_weight_kg ??
+                                        activeProfile.target_weight_kg
+                                    }
+                                    isChild={
+                                        selectedLogMember?.is_child ??
+                                        activeProfile.is_child
+                                    }
                                     compact
                                 />
                             )}
@@ -942,14 +1098,17 @@ export default function HealthIndex({
                                     </label>
                                     <input
                                         id="log-height"
-                                        type="number"
-                                        step="0.1"
-                                        min="20"
-                                        max="260"
+                                        type="text"
                                         inputMode="decimal"
+                                        autoComplete="off"
                                         value={logForm.data.height_cm}
                                         onChange={(e) =>
-                                            logForm.setData('height_cm', e.target.value)
+                                            logForm.setData(
+                                                'height_cm',
+                                                sanitizeDecimalInput(
+                                                    e.target.value,
+                                                ),
+                                            )
                                         }
                                         placeholder={
                                             activeProfile.effective_height_cm
@@ -958,6 +1117,11 @@ export default function HealthIndex({
                                         }
                                         className="mt-1.5 block min-h-[44px] w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-teal-700 focus:outline-none focus:ring-2 focus:ring-teal-700/20"
                                     />
+                                    {logForm.errors.height_cm && (
+                                        <p role="alert" className="mt-1 text-sm font-medium text-red-700">
+                                            {logForm.errors.height_cm}
+                                        </p>
+                                    )}
                                 </div>
 
                                 <div>
@@ -980,6 +1144,11 @@ export default function HealthIndex({
                                         placeholder="120/80"
                                         className="mt-1.5 block min-h-[44px] w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-teal-700 focus:outline-none focus:ring-2 focus:ring-teal-700/20"
                                     />
+                                    {logForm.errors.blood_pressure && (
+                                        <p role="alert" className="mt-1 text-sm font-medium text-red-700">
+                                            {logForm.errors.blood_pressure}
+                                        </p>
+                                    )}
                                 </div>
 
                                 <div>
@@ -991,18 +1160,26 @@ export default function HealthIndex({
                                     </label>
                                     <input
                                         id="log-temp"
-                                        type="number"
-                                        step="0.1"
-                                        min="30"
-                                        max="45"
+                                        type="text"
                                         inputMode="decimal"
+                                        autoComplete="off"
                                         value={logForm.data.body_temp}
                                         onChange={(e) =>
-                                            logForm.setData('body_temp', e.target.value)
+                                            logForm.setData(
+                                                'body_temp',
+                                                sanitizeDecimalInput(
+                                                    e.target.value,
+                                                ),
+                                            )
                                         }
-                                        placeholder="36.5"
+                                        placeholder="36,5"
                                         className="mt-1.5 block min-h-[44px] w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-teal-700 focus:outline-none focus:ring-2 focus:ring-teal-700/20"
                                     />
+                                    {logForm.errors.body_temp && (
+                                        <p role="alert" className="mt-1 text-sm font-medium text-red-700">
+                                            {logForm.errors.body_temp}
+                                        </p>
+                                    )}
                                 </div>
                             </div>
 
@@ -1023,6 +1200,11 @@ export default function HealthIndex({
                                     placeholder="Contoh: Demam malam 38.2°C, diberikan parasetamol sirup 5ml"
                                     className="mt-1.5 block w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm text-slate-900 focus:border-teal-700 focus:outline-none focus:ring-2 focus:ring-teal-700/20"
                                 />
+                                {logForm.errors.notes && (
+                                    <p role="alert" className="mt-1 text-sm font-medium text-red-700">
+                                        {logForm.errors.notes}
+                                    </p>
+                                )}
                             </div>
 
                             <div className="flex flex-col-reverse gap-2 pt-2 sm:flex-row sm:justify-end">

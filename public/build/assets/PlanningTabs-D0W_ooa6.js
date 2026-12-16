@@ -1,0 +1,1 @@
+import{t as e}from"./FinanceTabs-CxiNrHXA.js";import{i as t}from"./app-Cfa2qV1d.js";var n=t();function r(){return(0,n.jsx)(e,{})}export{r as t};

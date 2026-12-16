@@ -1,360 +1,1052 @@
-import { Head, Link } from '@inertiajs/react';
+import { Head, Link, usePage } from '@inertiajs/react';
+import {
+    HeartPulse,
+    Menu,
+    PiggyBank,
+    Wallet,
+    X,
+    Zap,
+} from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
 
-export default function Welcome({ auth, laravelVersion, phpVersion }) {
-    const handleImageError = () => {
-        document
-            .getElementById('screenshot-container')
-            ?.classList.add('!hidden');
-        document.getElementById('docs-card')?.classList.add('!row-span-1');
-        document
-            .getElementById('docs-card-content')
-            ?.classList.add('!flex-row');
-        document.getElementById('background')?.classList.add('!hidden');
-    };
+function HeroEditorialIllustration() {
+    return (
+        <svg
+            viewBox="0 0 480 420"
+            width="480"
+            height="420"
+            role="img"
+            aria-label="Ilustrasi keluarga mencatat keuangan dan kebutuhan rumah tangga melalui ponsel"
+            className="h-auto w-full max-w-[440px]"
+            fill="none"
+            xmlns="http://www.w3.org/2000/svg"
+        >
+            {/* Background architectural arch & window */}
+            <rect
+                x="42"
+                y="34"
+                width="396"
+                height="310"
+                rx="28"
+                fill="#FFFFFF"
+                stroke="#133A34"
+                strokeWidth="2.5"
+            />
+            <path
+                d="M78 148C78 102 115 66 160 66C205 66 242 102 242 148V246H78V148Z"
+                fill="#F3F2EC"
+                stroke="#133A34"
+                strokeWidth="2.5"
+            />
+            <line
+                x1="160"
+                y1="66"
+                x2="160"
+                y2="246"
+                stroke="#133A34"
+                strokeWidth="2"
+            />
+            <line
+                x1="78"
+                y1="158"
+                x2="242"
+                y2="158"
+                stroke="#133A34"
+                strokeWidth="2"
+            />
+            {/* Potted indoor leaf */}
+            <path
+                d="M112 246V210C112 196 101 186 89 186C89 200 99 212 112 212"
+                fill="#E4F5BE"
+                stroke="#133A34"
+                strokeWidth="2.2"
+                strokeLinejoin="round"
+            />
+            <path
+                d="M112 246V196C112 182 124 172 138 172C138 187 126 198 112 198"
+                fill="#E4F5BE"
+                stroke="#133A34"
+                strokeWidth="2.2"
+                strokeLinejoin="round"
+            />
+            <rect
+                x="96"
+                y="246"
+                width="32"
+                height="26"
+                rx="4"
+                fill="#EADCF8"
+                stroke="#133A34"
+                strokeWidth="2.2"
+            />
+
+            {/* Right-side floating smartphone displaying Family Apps summary */}
+            <rect
+                x="266"
+                y="62"
+                width="144"
+                height="252"
+                rx="22"
+                fill="#133A34"
+            />
+            <rect
+                x="275"
+                y="72"
+                width="126"
+                height="232"
+                rx="15"
+                fill="#F3F2EC"
+            />
+            {/* Phone notch */}
+            <rect
+                x="316"
+                y="80"
+                width="44"
+                height="6"
+                rx="3"
+                fill="#133A34"
+            />
+            {/* Phone wallet card */}
+            <rect
+                x="286"
+                y="98"
+                width="104"
+                height="58"
+                rx="11"
+                fill="#E4F5BE"
+                stroke="#133A34"
+                strokeWidth="2"
+            />
+            <rect
+                x="296"
+                y="110"
+                width="44"
+                height="6"
+                rx="3"
+                fill="#133A34"
+                opacity="0.65"
+            />
+            <rect
+                x="296"
+                y="126"
+                width="74"
+                height="12"
+                rx="4"
+                fill="#133A34"
+            />
+            {/* Phone transaction rows */}
+            <rect
+                x="286"
+                y="168"
+                width="104"
+                height="32"
+                rx="9"
+                fill="#FFFFFF"
+                stroke="#133A34"
+                strokeWidth="1.8"
+            />
+            <circle cx="301" cy="184" r="7" fill="#DCEEF8" stroke="#133A34" strokeWidth="1.6" />
+            <rect x="315" y="178" width="42" height="5" rx="2.5" fill="#133A34" />
+            <rect x="315" y="187" width="28" height="4" rx="2" fill="#475569" />
+
+            <rect
+                x="286"
+                y="208"
+                width="104"
+                height="32"
+                rx="9"
+                fill="#FFFFFF"
+                stroke="#133A34"
+                strokeWidth="1.8"
+            />
+            <circle cx="301" cy="224" r="7" fill="#EADCF8" stroke="#133A34" strokeWidth="1.6" />
+            <rect x="315" y="218" width="48" height="5" rx="2.5" fill="#133A34" />
+            <rect x="315" y="227" width="32" height="4" rx="2" fill="#475569" />
+
+            {/* Quick action + button inside phone */}
+            <circle cx="372" cy="276" r="14" fill="#133A34" />
+            <path
+                d="M372 270V282M366 276H378"
+                stroke="#FFFFFF"
+                strokeWidth="2.4"
+                strokeLinecap="round"
+            />
+
+            {/* Family couple figure (minimalist flat-editorial) on left foreground */}
+            {/* Person 1 */}
+            <circle
+                cx="166"
+                cy="214"
+                r="22"
+                fill="#F3F2EC"
+                stroke="#133A34"
+                strokeWidth="2.5"
+            />
+            <path
+                d="M148 208C152 194 176 190 186 204C181 200 162 200 148 208Z"
+                fill="#133A34"
+            />
+            <path
+                d="M126 306C126 272 142 252 166 252C190 252 206 272 206 306V344H126V306Z"
+                fill="#133A34"
+                stroke="#133A34"
+                strokeWidth="2.5"
+                strokeLinejoin="round"
+            />
+            {/* Arm holding receipt card */}
+            <path
+                d="M188 274L224 284L218 302L180 296"
+                fill="#F3F2EC"
+                stroke="#133A34"
+                strokeWidth="2.5"
+                strokeLinejoin="round"
+            />
+
+            {/* Person 2 (partner slightly behind right) */}
+            <circle
+                cx="224"
+                cy="226"
+                r="19"
+                fill="#F3F2EC"
+                stroke="#133A34"
+                strokeWidth="2.5"
+            />
+            <path
+                d="M207 220C211 208 232 204 242 218C236 213 218 214 207 220Z"
+                fill="#133A34"
+            />
+            <path
+                d="M196 304C196 276 208 260 226 260C244 260 256 276 256 304V344H196V304Z"
+                fill="#EADCF8"
+                stroke="#133A34"
+                strokeWidth="2.5"
+                strokeLinejoin="round"
+            />
+
+            {/* Floating editorial receipt / check card */}
+            <rect
+                x="56"
+                y="294"
+                width="136"
+                height="72"
+                rx="16"
+                fill="#FFFFFF"
+                stroke="#133A34"
+                strokeWidth="2.5"
+            />
+            <circle cx="84" cy="330" r="14" fill="#E4F5BE" stroke="#133A34" strokeWidth="2" />
+            <path
+                d="M78 330L82.5 334.5L90.5 326"
+                stroke="#133A34"
+                strokeWidth="2.4"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+            />
+            <rect x="108" y="318" width="66" height="8" rx="4" fill="#133A34" />
+            <rect x="108" y="334" width="48" height="6" rx="3" fill="#475569" opacity="0.7" />
+
+            {/* Ground table line */}
+            <line
+                x1="28"
+                y1="344"
+                x2="452"
+                y2="344"
+                stroke="#133A34"
+                strokeWidth="2.5"
+                strokeLinecap="round"
+            />
+        </svg>
+    );
+}
+
+function UtilitiesEditorialIllustration() {
+    return (
+        <svg
+            viewBox="0 0 460 440"
+            width="460"
+            height="440"
+            role="img"
+            aria-label="Ilustrasi pencatatan meteran listrik, air, grafik pengeluaran bulanan, dan catatan kesehatan keluarga"
+            className="h-auto w-full max-w-[420px]"
+            fill="none"
+            xmlns="http://www.w3.org/2000/svg"
+        >
+            {/* Main board */}
+            <rect
+                x="38"
+                y="34"
+                width="384"
+                height="244"
+                rx="24"
+                fill="#FFFFFF"
+                stroke="#133A34"
+                strokeWidth="2.5"
+            />
+            {/* Top header bar */}
+            <line
+                x1="38"
+                y1="82"
+                x2="422"
+                y2="82"
+                stroke="#133A34"
+                strokeWidth="2"
+            />
+            <rect x="64" y="54" width="110" height="10" rx="5" fill="#133A34" />
+            <rect
+                x="312"
+                y="49"
+                width="84"
+                height="20"
+                rx="10"
+                fill="#DCEEF8"
+                stroke="#133A34"
+                strokeWidth="1.8"
+            />
+
+            {/* Bar chart columns (6-month household utility & expense trend) */}
+            <line
+                x1="68"
+                y1="238"
+                x2="256"
+                y2="238"
+                stroke="#133A34"
+                strokeWidth="2"
+                strokeLinecap="round"
+            />
+            <rect x="78" y="182" width="22" height="56" rx="6" fill="#DCEEF8" stroke="#133A34" strokeWidth="2" />
+            <rect x="114" y="154" width="22" height="84" rx="6" fill="#DCEEF8" stroke="#133A34" strokeWidth="2" />
+            <rect x="150" y="168" width="22" height="70" rx="6" fill="#EADCF8" stroke="#133A34" strokeWidth="2" />
+            <rect x="186" y="128" width="22" height="110" rx="6" fill="#133A34" />
+            <rect x="222" y="144" width="22" height="94" rx="6" fill="#E4F5BE" stroke="#133A34" strokeWidth="2" />
+
+            {/* Meter dial box on right of board */}
+            <rect
+                x="280"
+                y="108"
+                width="116"
+                height="130"
+                rx="16"
+                fill="#F3F2EC"
+                stroke="#133A34"
+                strokeWidth="2.2"
+            />
+            {/* Meter digital display */}
+            <rect
+                x="294"
+                y="124"
+                width="88"
+                height="34"
+                rx="8"
+                fill="#133A34"
+            />
+            <rect x="304" y="137" width="14" height="8" rx="2" fill="#E4F5BE" />
+            <rect x="323" y="137" width="14" height="8" rx="2" fill="#E4F5BE" />
+            <rect x="342" y="137" width="14" height="8" rx="2" fill="#E4F5BE" />
+            <rect x="361" y="137" width="10" height="8" rx="2" fill="#DCEEF8" />
+            {/* Meter gauge arc */}
+            <path
+                d="M306 212C306 194 320 180 338 180C356 180 370 194 370 212"
+                stroke="#133A34"
+                strokeWidth="2.5"
+                strokeLinecap="round"
+            />
+            <path
+                d="M338 212L354 194"
+                stroke="#133A34"
+                strokeWidth="2.5"
+                strokeLinecap="round"
+            />
+            <circle cx="338" cy="212" r="5" fill="#133A34" />
+
+            {/* Lower-left card: Water / Electricity unit summary */}
+            <rect
+                x="38"
+                y="302"
+                width="184"
+                height="98"
+                rx="20"
+                fill="#DCEEF8"
+                stroke="#133A34"
+                strokeWidth="2.5"
+            />
+            <circle cx="72" cy="336" r="14" fill="#FFFFFF" stroke="#133A34" strokeWidth="2" />
+            <path
+                d="M72 328L66 337H72L71 344L78 335H72L72 328Z"
+                fill="#133A34"
+            />
+            <rect x="98" y="326" width="96" height="8" rx="4" fill="#133A34" />
+            <rect x="98" y="342" width="66" height="6" rx="3" fill="#133A34" opacity="0.55" />
+            <rect x="58" y="368" width="142" height="12" rx="6" fill="#FFFFFF" stroke="#133A34" strokeWidth="1.8" />
+            <rect x="61" y="371" width="88" height="6" rx="3" fill="#133A34" />
+
+            {/* Lower-right card: Family Health & Growth pulse */}
+            <rect
+                x="238"
+                y="302"
+                width="184"
+                height="98"
+                rx="20"
+                fill="#EADCF8"
+                stroke="#133A34"
+                strokeWidth="2.5"
+            />
+            <path
+                d="M262 356H282L292 332L306 372L318 346L328 356H396"
+                stroke="#133A34"
+                strokeWidth="2.5"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+            />
+            <rect x="262" y="320" width="78" height="8" rx="4" fill="#133A34" />
+            <circle cx="386" cy="324" r="9" fill="#FFFFFF" stroke="#133A34" strokeWidth="2" />
+        </svg>
+    );
+}
+
+function FooterEditorialIllustration() {
+    return (
+        <svg
+            viewBox="0 0 360 110"
+            width="360"
+            height="110"
+            aria-hidden="true"
+            className="h-auto w-full max-w-[340px]"
+            fill="none"
+            xmlns="http://www.w3.org/2000/svg"
+        >
+            {/* Minimalist home roofline and garden silhouette flush with footer bottom */}
+            <path
+                d="M44 108V54L126 16L208 54V108"
+                fill="#FFFFFF"
+                stroke="#133A34"
+                strokeWidth="2.4"
+                strokeLinejoin="round"
+            />
+            <path
+                d="M28 60L126 14L224 60"
+                stroke="#133A34"
+                strokeWidth="2.6"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+            />
+            {/* Warm door & windows */}
+            <rect
+                x="108"
+                y="62"
+                width="36"
+                height="46"
+                rx="18"
+                fill="#E4F5BE"
+                stroke="#133A34"
+                strokeWidth="2.2"
+            />
+            <rect
+                x="64"
+                y="64"
+                width="26"
+                height="24"
+                rx="6"
+                fill="#DCEEF8"
+                stroke="#133A34"
+                strokeWidth="2"
+            />
+            <rect
+                x="162"
+                y="64"
+                width="26"
+                height="24"
+                rx="6"
+                fill="#EADCF8"
+                stroke="#133A34"
+                strokeWidth="2"
+            />
+            {/* Right companion house/arch + plant */}
+            <path
+                d="M236 108V66C236 52 248 42 264 42C280 42 292 52 292 66V108"
+                fill="#DCEEF8"
+                stroke="#133A34"
+                strokeWidth="2.2"
+            />
+            <path
+                d="M316 108V76C316 64 306 56 296 56C296 68 304 78 316 78"
+                fill="#E4F5BE"
+                stroke="#133A34"
+                strokeWidth="2"
+                strokeLinejoin="round"
+            />
+            <path
+                d="M316 108V68C316 56 326 48 338 48C338 60 328 70 316 70"
+                fill="#E4F5BE"
+                stroke="#133A34"
+                strokeWidth="2"
+                strokeLinejoin="round"
+            />
+            <line
+                x1="12"
+                y1="108"
+                x2="348"
+                y2="108"
+                stroke="#133A34"
+                strokeWidth="2.4"
+                strokeLinecap="round"
+            />
+        </svg>
+    );
+}
+
+const CORE_MODULES = [
+    {
+        title: 'Dompet & Arus Kas',
+        icon: Wallet,
+    },
+    {
+        title: 'Anggaran & Tabungan',
+        icon: PiggyBank,
+    },
+    {
+        title: 'Meteran Listrik & Air',
+        icon: Zap,
+    },
+    {
+        title: 'Kesehatan Keluarga',
+        icon: HeartPulse,
+    },
+];
+
+const FEATURE_HIGHLIGHTS = [
+    {
+        title: 'Keuangan & Dompet Bersama',
+        description:
+            'Kelola dompet pribadi maupun keluarga, pantau batas anggaran bulanan, dan catat tagihan rutin dalam satu klik.',
+    },
+    {
+        title: 'Kalkulator Listrik & Air Otomatis',
+        description:
+            'Hitung selisih pemakaian kWh dan m³ beserta estimasi biayanya secara langsung saat mencatat angka meteran.',
+    },
+    {
+        title: 'Rekam Kesehatan & Tumbuh Kembang',
+        description:
+            'Pantau berat badan, tinggi anak, indikator BMI otomatis, serta riwayat pemeriksaan setiap anggota keluarga.',
+    },
+];
+
+const TRIAL_CARDS = [
+    {
+        step: '1. Uji Alur Pencatatan Harian',
+        description:
+            'Coba catat transaksi jajan, transfer antar dompet, hingga foto struk lewat tombol aksi cepat di HP maupun laptop.',
+        bgClass: 'bg-[#EADCF8]',
+    },
+    {
+        step: '2. Cek Kemudahan Pemakaian',
+        description:
+            'Rasakan tampilan ringkasan saldo, grafik pengeluaran, dan pantauan meteran bulanan apakah sudah mudah dipahami.',
+        bgClass: 'bg-[#DCEEF8]',
+    },
+    {
+        step: '3. Kirim Saran & Laporan Bug',
+        description:
+            'Temukan kendala atau punya ide fitur baru? Masukan Anda menjadi prioritas utama pembaruan aplikasi berikutnya.',
+        bgClass: 'bg-[#E4F5BE]',
+    },
+];
+
+export default function Welcome({
+    canLogin = true,
+    canRegister = true,
+    canResetPassword = true,
+}) {
+    const { auth } = usePage().props;
+    const isAuthenticated = Boolean(auth?.user);
+    const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+    const menuButtonRef = useRef(null);
+
+    useEffect(() => {
+        if (!mobileMenuOpen) return;
+
+        const handleKeyDown = (event) => {
+            if (event.key === 'Escape') {
+                setMobileMenuOpen(false);
+                menuButtonRef.current?.focus();
+            }
+        };
+
+        window.addEventListener('keydown', handleKeyDown);
+        return () => window.removeEventListener('keydown', handleKeyDown);
+    }, [mobileMenuOpen]);
+
+    const closeMobileMenu = () => setMobileMenuOpen(false);
 
     return (
         <>
-            <Head title="Welcome" />
-            <div className="bg-gray-50 text-black/50 dark:bg-black dark:text-white/50">
-                <img
-                    id="background"
-                    className="absolute -left-20 top-0 max-w-[877px]"
-                    src="https://laravel.com/assets/img/welcome/background.svg"
-                />
-                <div className="relative flex min-h-screen flex-col items-center justify-center selection:bg-[#FF2D20] selection:text-white">
-                    <div className="relative w-full max-w-2xl px-6 lg:max-w-7xl">
-                        <header className="grid grid-cols-2 items-center gap-2 py-10 lg:grid-cols-3">
-                            <div className="flex lg:col-start-2 lg:justify-center">
-                                <svg
-                                    className="h-12 w-auto text-white lg:h-16 lg:text-[#FF2D20]"
-                                    viewBox="0 0 62 65"
-                                    fill="none"
-                                    xmlns="http://www.w3.org/2000/svg"
+            <Head title="Atur Urusan Keluarga dalam Satu Tempat" />
+
+            <div className="min-h-screen overflow-x-clip bg-[#F3F2EC] text-[#133A34]">
+                <a
+                    href="#main-content"
+                    className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-full focus:bg-[#133A34] focus:px-5 focus:py-3 focus:text-sm focus:font-semibold focus:text-white focus:outline focus:outline-2 focus:outline-offset-2 focus:outline-[#133A34]"
+                >
+                    Lewati ke konten utama
+                </a>
+
+                {/* Header & Navigation */}
+                <header className="sticky top-0 z-30 border-b border-[#133A34]/10 bg-[#F3F2EC]/95 backdrop-blur-sm">
+                    <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-3.5 sm:px-6 lg:px-8">
+                        {/* Brand */}
+                        <Link
+                            href="/"
+                            className="inline-flex min-h-[44px] items-center gap-2.5 rounded-xl pr-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#133A34]"
+                        >
+                            <span
+                                className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#133A34] text-sm font-bold tracking-tight text-white"
+                                aria-hidden="true"
+                            >
+                                FA
+                            </span>
+                            <span className="text-base font-bold tracking-tight text-[#133A34] sm:text-lg">
+                                Family Apps
+                            </span>
+                        </Link>
+
+                        {/* Center Desktop Nav */}
+                        <nav
+                            aria-label="Navigasi utama"
+                            className="hidden items-center gap-1 md:flex"
+                        >
+                            <a
+                                href="#fitur"
+                                className="inline-flex min-h-[44px] items-center rounded-full px-4 py-2 text-sm font-medium text-[#133A34] transition-colors hover:bg-[#133A34]/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#133A34]"
+                            >
+                                Fitur
+                            </a>
+                            <a
+                                href="#cara-kerja"
+                                className="inline-flex min-h-[44px] items-center rounded-full px-4 py-2 text-sm font-medium text-[#133A34] transition-colors hover:bg-[#133A34]/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#133A34]"
+                            >
+                                Cara Kerja
+                            </a>
+                            <a
+                                href="#uji-coba"
+                                className="inline-flex min-h-[44px] items-center rounded-full px-4 py-2 text-sm font-medium text-[#133A34] transition-colors hover:bg-[#133A34]/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#133A34]"
+                            >
+                                Uji Coba
+                            </a>
+                        </nav>
+
+                        {/* Right Desktop Auth Actions */}
+                        <div className="hidden items-center gap-2.5 md:flex">
+                            {isAuthenticated ? (
+                                <Link
+                                    href={route('dashboard')}
+                                    className="inline-flex min-h-[44px] items-center justify-center rounded-full bg-[#133A34] px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#0D2B26] active:bg-[#091F1C] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#133A34]"
                                 >
-                                    <path
-                                        d="M61.8548 14.6253C61.8778 14.7102 61.8895 14.7978 61.8897 14.8858V28.5615C61.8898 28.737 61.8434 28.9095 61.7554 29.0614C61.6675 29.2132 61.5409 29.3392 61.3887 29.4265L49.9104 36.0351V49.1337C49.9104 49.4902 49.7209 49.8192 49.4118 49.9987L25.4519 63.7916C25.3971 63.8227 25.3372 63.8427 25.2774 63.8639C25.255 63.8714 25.2338 63.8851 25.2101 63.8913C25.0426 63.9354 24.8666 63.9354 24.6991 63.8913C24.6716 63.8838 24.6467 63.8689 24.6205 63.8589C24.5657 63.8389 24.5084 63.8215 24.456 63.7916L0.501061 49.9987C0.348882 49.9113 0.222437 49.7853 0.134469 49.6334C0.0465019 49.4816 0.000120578 49.3092 0 49.1337L0 8.10652C0 8.01678 0.0124642 7.92953 0.0348998 7.84477C0.0423783 7.8161 0.0598282 7.78993 0.0697995 7.76126C0.0884958 7.70891 0.105946 7.65531 0.133367 7.6067C0.152063 7.5743 0.179485 7.54812 0.20192 7.51821C0.230588 7.47832 0.256763 7.43719 0.290416 7.40229C0.319084 7.37362 0.356476 7.35243 0.388883 7.32751C0.425029 7.29759 0.457436 7.26518 0.498568 7.2415L12.4779 0.345059C12.6296 0.257786 12.8015 0.211853 12.9765 0.211853C13.1515 0.211853 13.3234 0.257786 13.475 0.345059L25.4531 7.2415H25.4556C25.4955 7.26643 25.5292 7.29759 25.5653 7.32626C25.5977 7.35119 25.6339 7.37362 25.6625 7.40104C25.6974 7.43719 25.7224 7.47832 25.7523 7.51821C25.7735 7.54812 25.8021 7.5743 25.8196 7.6067C25.8483 7.65656 25.8645 7.70891 25.8844 7.76126C25.8944 7.78993 25.9118 7.8161 25.9193 7.84602C25.9423 7.93096 25.954 8.01853 25.9542 8.10652V33.7317L35.9355 27.9844V14.8846C35.9355 14.7973 35.948 14.7088 35.9704 14.6253C35.9792 14.5954 35.9954 14.5692 36.0053 14.5405C36.0253 14.4882 36.0427 14.4346 36.0702 14.386C36.0888 14.3536 36.1163 14.3274 36.1375 14.2975C36.1674 14.2576 36.1923 14.2165 36.2272 14.1816C36.2559 14.1529 36.292 14.1317 36.3244 14.1068C36.3618 14.0769 36.3942 14.0445 36.4341 14.0208L48.4147 7.12434C48.5663 7.03694 48.7383 6.99094 48.9133 6.99094C49.0883 6.99094 49.2602 7.03694 49.4118 7.12434L61.3899 14.0208C61.4323 14.0457 61.4647 14.0769 61.5021 14.1055C61.5333 14.1305 61.5694 14.1529 61.5981 14.1803C61.633 14.2165 61.6579 14.2576 61.6878 14.2975C61.7103 14.3274 61.7377 14.3536 61.7551 14.386C61.7838 14.4346 61.8 14.4882 61.8199 14.5405C61.8312 14.5692 61.8474 14.5954 61.8548 14.6253ZM59.893 27.9844V16.6121L55.7013 19.0252L49.9104 22.3593V33.7317L59.8942 27.9844H59.893ZM47.9149 48.5566V37.1768L42.2187 40.4299L25.953 49.7133V61.2003L47.9149 48.5566ZM1.99677 9.83281V48.5566L23.9562 61.199V49.7145L12.4841 43.2219L12.4804 43.2194L12.4754 43.2169C12.4368 43.1945 12.4044 43.1621 12.3682 43.1347C12.3371 43.1097 12.3009 43.0898 12.2735 43.0624L12.271 43.0586C12.2386 43.0275 12.2162 42.9888 12.1887 42.9539C12.1638 42.9203 12.1339 42.8916 12.114 42.8567L12.1127 42.853C12.0903 42.8156 12.0766 42.7707 12.0604 42.7283C12.0442 42.6909 12.023 42.656 12.013 42.6161C12.0005 42.5688 11.998 42.5177 11.9931 42.4691C11.9881 42.4317 11.9781 42.3943 11.9781 42.3569V15.5801L6.18848 12.2446L1.99677 9.83281ZM12.9777 2.36177L2.99764 8.10652L12.9752 13.8513L22.9541 8.10527L12.9752 2.36177H12.9777ZM18.1678 38.2138L23.9574 34.8809V9.83281L19.7657 12.2459L13.9749 15.5801V40.6281L18.1678 38.2138ZM48.9133 9.14105L38.9344 14.8858L48.9133 20.6305L58.8909 14.8846L48.9133 9.14105ZM47.9149 22.3593L42.124 19.0252L37.9323 16.6121V27.9844L43.7219 31.3174L47.9149 33.7317V22.3593ZM24.9533 47.987L39.59 39.631L46.9065 35.4555L36.9352 29.7145L25.4544 36.3242L14.9907 42.3482L24.9533 47.987Z"
-                                        fill="currentColor"
-                                    />
-                                </svg>
-                            </div>
-                            <nav className="-mx-3 flex flex-1 justify-end">
-                                {auth.user ? (
-                                    <Link
-                                        href={route('dashboard')}
-                                        className="rounded-md px-3 py-2 text-black ring-1 ring-transparent transition hover:text-black/70 focus:outline-none focus-visible:ring-[#FF2D20] dark:text-white dark:hover:text-white/80 dark:focus-visible:ring-white"
-                                    >
-                                        Dashboard
-                                    </Link>
-                                ) : (
-                                    <>
+                                    Buka Dashboard
+                                </Link>
+                            ) : (
+                                <>
+                                    {canLogin && (
                                         <Link
                                             href={route('login')}
-                                            className="rounded-md px-3 py-2 text-black ring-1 ring-transparent transition hover:text-black/70 focus:outline-none focus-visible:ring-[#FF2D20] dark:text-white dark:hover:text-white/80 dark:focus-visible:ring-white"
+                                            className="inline-flex min-h-[44px] items-center justify-center rounded-full px-4 py-2.5 text-sm font-semibold text-[#133A34] transition-colors hover:bg-[#133A34]/10 active:bg-[#133A34]/15 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#133A34]"
                                         >
-                                            Log in
+                                            Masuk
                                         </Link>
+                                    )}
+                                    {canRegister && (
                                         <Link
                                             href={route('register')}
-                                            className="rounded-md px-3 py-2 text-black ring-1 ring-transparent transition hover:text-black/70 focus:outline-none focus-visible:ring-[#FF2D20] dark:text-white dark:hover:text-white/80 dark:focus-visible:ring-white"
+                                            className="inline-flex min-h-[44px] items-center justify-center rounded-full bg-[#133A34] px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#0D2B26] active:bg-[#091F1C] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#133A34]"
                                         >
-                                            Register
+                                            Daftar Gratis
                                         </Link>
-                                    </>
-                                )}
-                            </nav>
-                        </header>
+                                    )}
+                                </>
+                            )}
+                        </div>
 
-                        <main className="mt-6">
-                            <div className="grid gap-6 lg:grid-cols-2 lg:gap-8">
+                        {/* Mobile Menu Toggle (labeled, >= 44x44px) */}
+                        <button
+                            ref={menuButtonRef}
+                            type="button"
+                            onClick={() => setMobileMenuOpen((prev) => !prev)}
+                            aria-expanded={mobileMenuOpen}
+                            aria-controls="mobile-nav-panel"
+                            aria-label={
+                                mobileMenuOpen
+                                    ? 'Tutup menu navigasi'
+                                    : 'Buka menu navigasi'
+                            }
+                            className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-1.5 rounded-full border border-[#133A34]/20 bg-white px-3.5 py-2 text-sm font-semibold text-[#133A34] transition-colors hover:bg-[#133A34]/5 active:bg-[#133A34]/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#133A34] md:hidden"
+                        >
+                            {mobileMenuOpen ? (
+                                <>
+                                    <X className="h-5 w-5" aria-hidden="true" />
+                                    <span>Tutup</span>
+                                </>
+                            ) : (
+                                <>
+                                    <Menu className="h-5 w-5" aria-hidden="true" />
+                                    <span>Menu</span>
+                                </>
+                            )}
+                        </button>
+                    </div>
+
+                    {/* Mobile Navigation Drawer */}
+                    {mobileMenuOpen && (
+                        <nav
+                            id="mobile-nav-panel"
+                            aria-label="Navigasi seluler"
+                            className="border-t border-[#133A34]/10 bg-white px-4 py-4 shadow-sm md:hidden"
+                        >
+                            <div className="flex flex-col gap-1.5">
                                 <a
-                                    href="https://laravel.com/docs"
-                                    id="docs-card"
-                                    className="flex flex-col items-start gap-6 overflow-hidden rounded-lg bg-white p-6 shadow-[0px_14px_34px_0px_rgba(0,0,0,0.08)] ring-1 ring-white/[0.05] transition duration-300 hover:text-black/70 hover:ring-black/20 focus:outline-none focus-visible:ring-[#FF2D20] md:row-span-3 lg:p-10 lg:pb-10 dark:bg-zinc-900 dark:ring-zinc-800 dark:hover:text-white/70 dark:hover:ring-zinc-700 dark:focus-visible:ring-[#FF2D20]"
+                                    href="#fitur"
+                                    onClick={closeMobileMenu}
+                                    className="flex min-h-[44px] items-center rounded-xl px-3.5 py-2.5 text-base font-medium text-[#133A34] hover:bg-[#F3F2EC] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#133A34]"
                                 >
-                                    <div
-                                        id="screenshot-container"
-                                        className="relative flex w-full flex-1 items-stretch"
-                                    >
-                                        <img
-                                            src="https://laravel.com/assets/img/welcome/docs-light.svg"
-                                            alt="Laravel documentation screenshot"
-                                            className="aspect-video h-full w-full flex-1 rounded-[10px] object-cover object-top drop-shadow-[0px_4px_34px_rgba(0,0,0,0.06)] dark:hidden"
-                                            onError={handleImageError}
-                                        />
-                                        <img
-                                            src="https://laravel.com/assets/img/welcome/docs-dark.svg"
-                                            alt="Laravel documentation screenshot"
-                                            className="hidden aspect-video h-full w-full flex-1 rounded-[10px] object-cover object-top drop-shadow-[0px_4px_34px_rgba(0,0,0,0.25)] dark:block"
-                                        />
-                                        <div className="absolute -bottom-16 -left-16 h-40 w-[calc(100%+8rem)] bg-gradient-to-b from-transparent via-white to-white dark:via-zinc-900 dark:to-zinc-900"></div>
-                                    </div>
+                                    Fitur
+                                </a>
+                                <a
+                                    href="#cara-kerja"
+                                    onClick={closeMobileMenu}
+                                    className="flex min-h-[44px] items-center rounded-xl px-3.5 py-2.5 text-base font-medium text-[#133A34] hover:bg-[#F3F2EC] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#133A34]"
+                                >
+                                    Cara Kerja
+                                </a>
+                                <a
+                                    href="#uji-coba"
+                                    onClick={closeMobileMenu}
+                                    className="flex min-h-[44px] items-center rounded-xl px-3.5 py-2.5 text-base font-medium text-[#133A34] hover:bg-[#F3F2EC] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#133A34]"
+                                >
+                                    Uji Coba
+                                </a>
 
-                                    <div className="relative flex items-center gap-6 lg:items-end">
-                                        <div
-                                            id="docs-card-content"
-                                            className="flex items-start gap-6 lg:flex-col"
+                                <div className="mt-2 flex flex-col gap-2.5 border-t border-[#133A34]/10 pt-3">
+                                    {isAuthenticated ? (
+                                        <Link
+                                            href={route('dashboard')}
+                                            onClick={closeMobileMenu}
+                                            className="inline-flex min-h-[48px] w-full items-center justify-center rounded-full bg-[#133A34] px-5 py-3 text-sm font-semibold text-white transition-colors hover:bg-[#0D2B26] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#133A34]"
                                         >
-                                            <div className="flex size-12 shrink-0 items-center justify-center rounded-full bg-[#FF2D20]/10 sm:size-16">
-                                                <svg
-                                                    className="size-5 sm:size-6"
-                                                    xmlns="http://www.w3.org/2000/svg"
-                                                    fill="none"
-                                                    viewBox="0 0 24 24"
+                                            Buka Dashboard
+                                        </Link>
+                                    ) : (
+                                        <>
+                                            {canRegister && (
+                                                <Link
+                                                    href={route('register')}
+                                                    onClick={closeMobileMenu}
+                                                    className="inline-flex min-h-[48px] w-full items-center justify-center rounded-full bg-[#133A34] px-5 py-3 text-sm font-semibold text-white transition-colors hover:bg-[#0D2B26] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#133A34]"
                                                 >
-                                                    <path
-                                                        fill="#FF2D20"
-                                                        d="M23 4a1 1 0 0 0-1.447-.894L12.224 7.77a.5.5 0 0 1-.448 0L2.447 3.106A1 1 0 0 0 1 4v13.382a1.99 1.99 0 0 0 1.105 1.79l9.448 4.728c.14.065.293.1.447.1.154-.005.306-.04.447-.105l9.453-4.724a1.99 1.99 0 0 0 1.1-1.789V4ZM3 6.023a.25.25 0 0 1 .362-.223l7.5 3.75a.251.251 0 0 1 .138.223v11.2a.25.25 0 0 1-.362.224l-7.5-3.75a.25.25 0 0 1-.138-.22V6.023Zm18 11.2a.25.25 0 0 1-.138.224l-7.5 3.75a.249.249 0 0 1-.329-.099.249.249 0 0 1-.033-.12V9.772a.251.251 0 0 1 .138-.224l7.5-3.75a.25.25 0 0 1 .362.224v11.2Z"
-                                                    />
-                                                    <path
-                                                        fill="#FF2D20"
-                                                        d="m3.55 1.893 8 4.048a1.008 1.008 0 0 0 .9 0l8-4.048a1 1 0 0 0-.9-1.785l-7.322 3.706a.506.506 0 0 1-.452 0L4.454.108a1 1 0 0 0-.9 1.785H3.55Z"
-                                                    />
-                                                </svg>
-                                            </div>
+                                                    Daftar Gratis
+                                                </Link>
+                                            )}
+                                            {canLogin && (
+                                                <Link
+                                                    href={route('login')}
+                                                    onClick={closeMobileMenu}
+                                                    className="inline-flex min-h-[48px] w-full items-center justify-center rounded-full border border-[#133A34]/25 bg-white px-5 py-3 text-sm font-semibold text-[#133A34] transition-colors hover:bg-[#F3F2EC] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#133A34]"
+                                                >
+                                                    Masuk
+                                                </Link>
+                                            )}
+                                        </>
+                                    )}
+                                </div>
+                            </div>
+                        </nav>
+                    )}
+                </header>
 
-                                            <div className="pt-3 sm:pt-5 lg:pt-0">
-                                                <h2 className="text-xl font-semibold text-black dark:text-white">
-                                                    Documentation
-                                                </h2>
+                <main id="main-content">
+                    {/* Section 1: Hero (#F3F2EC) */}
+                    <section className="bg-[#F3F2EC] py-10 sm:py-14 lg:py-20">
+                        <div className="mx-auto grid max-w-6xl grid-cols-1 items-center gap-10 px-4 sm:px-6 lg:grid-cols-12 lg:gap-12 lg:px-8">
+                            {/* Left Column */}
+                            <div className="lg:col-span-6">
+                                <p className="inline-block rounded-full border border-[#133A34]/20 bg-white px-3.5 py-1.5 text-xs font-semibold tracking-wide text-[#133A34]">
+                                    Open Trial • 100% Gratis untuk Dicoba
+                                </p>
 
-                                                <p className="mt-4 text-sm/relaxed">
-                                                    Laravel has wonderful
-                                                    documentation covering every
-                                                    aspect of the framework.
-                                                    Whether you are a newcomer
-                                                    or have prior experience
-                                                    with Laravel, we recommend
-                                                    reading our documentation
-                                                    from beginning to end.
-                                                </p>
-                                            </div>
+                                <h1 className="mt-5 text-[clamp(2.1rem,4.5vw,3.5rem)] font-bold leading-[1.1] tracking-tight text-[#133A34]">
+                                    Atur Urusan Keluarga dalam Satu Tempat
+                                </h1>
+
+                                <p className="mt-5 max-w-xl text-base leading-relaxed text-[#475569] sm:text-lg">
+                                    Catat pemasukan dan pengeluaran harian, pantau pemakaian token maupun meteran listrik &amp; air, hingga rekam tumbuh kembang kesehatan keluarga, langsung dari browser atau layar utama HP Anda.
+                                </p>
+
+                                <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
+                                    {isAuthenticated ? (
+                                        <Link
+                                            href={route('dashboard')}
+                                            className="inline-flex min-h-[50px] items-center justify-center rounded-full bg-[#133A34] px-7 py-3 text-sm font-semibold text-white transition-colors hover:bg-[#0D2B26] active:bg-[#091F1C] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#133A34] sm:text-base"
+                                        >
+                                            Buka Dashboard
+                                        </Link>
+                                    ) : (
+                                        <>
+                                            {canRegister && (
+                                                <Link
+                                                    href={route('register')}
+                                                    className="inline-flex min-h-[50px] items-center justify-center rounded-full bg-[#133A34] px-7 py-3 text-sm font-semibold text-white transition-colors hover:bg-[#0D2B26] active:bg-[#091F1C] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#133A34] sm:text-base"
+                                                >
+                                                    Mulai Coba Gratis
+                                                </Link>
+                                            )}
+                                            {canLogin && (
+                                                <Link
+                                                    href={route('login')}
+                                                    className="inline-flex min-h-[50px] items-center justify-center rounded-full border border-[#133A34]/30 bg-white px-7 py-3 text-sm font-semibold text-[#133A34] transition-colors hover:bg-[#133A34]/5 active:bg-[#133A34]/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#133A34] sm:text-base"
+                                                >
+                                                    Sudah Punya Akun
+                                                </Link>
+                                            )}
+                                        </>
+                                    )}
+                                </div>
+                            </div>
+
+                            {/* Right Column: Flat-Editorial Illustration Frame */}
+                            <div className="lg:col-span-6">
+                                <div className="flex items-center justify-center rounded-3xl bg-[#DCEEF8] p-6 sm:p-8 lg:p-10">
+                                    <HeroEditorialIllustration />
+                                </div>
+                            </div>
+                        </div>
+                    </section>
+
+                    {/* Section 2: 4 Core Modules Strip */}
+                    <section
+                        id="cara-kerja"
+                        aria-label="Empat modul utama Family Apps"
+                        className="border-y border-[#133A34]/15 bg-white py-6 sm:py-8"
+                    >
+                        <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
+                            <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4 lg:gap-6">
+                                {CORE_MODULES.map((mod) => {
+                                    const Icon = mod.icon;
+                                    return (
+                                        <li
+                                            key={mod.title}
+                                            className="flex items-center gap-3.5 rounded-2xl bg-[#F3F2EC]/70 px-4 py-3.5 lg:bg-transparent lg:px-2 lg:py-1"
+                                        >
+                                            <span
+                                                className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#F3F2EC] text-[#133A34] ring-1 ring-[#133A34]/15"
+                                                aria-hidden="true"
+                                            >
+                                                <Icon className="h-5 w-5" />
+                                            </span>
+                                            <span className="text-sm font-semibold text-[#133A34] sm:text-base">
+                                                {mod.title}
+                                            </span>
+                                        </li>
+                                    );
+                                })}
+                            </ul>
+                        </div>
+                    </section>
+
+                    {/* Section 3: Key Features & Open Trial Highlight (#FFFFFF) */}
+                    <section
+                        id="fitur"
+                        aria-labelledby="fitur-heading"
+                        className="bg-white py-14 sm:py-20 lg:py-24"
+                    >
+                        <div className="mx-auto grid max-w-6xl grid-cols-1 items-start gap-10 px-4 sm:px-6 lg:grid-cols-12 lg:gap-14 lg:px-8">
+                            {/* Left Column: Lime Pastel Editorial Illustration */}
+                            <div className="lg:col-span-5">
+                                <div className="flex items-center justify-center rounded-3xl bg-[#E4F5BE] p-6 sm:p-8 lg:p-9">
+                                    <UtilitiesEditorialIllustration />
+                                </div>
+                            </div>
+
+                            {/* Right Column: Feature List + Trial Highlight */}
+                            <div className="lg:col-span-7">
+                                <h2
+                                    id="fitur-heading"
+                                    className="text-2xl font-bold tracking-tight text-[#133A34] sm:text-3xl"
+                                >
+                                    Dirancang untuk Kebutuhan Rumah Tangga Sehari-hari
+                                </h2>
+
+                                <div className="mt-6 divide-y divide-[#133A34]/15 border-y border-[#133A34]/15">
+                                    {FEATURE_HIGHLIGHTS.map((item) => (
+                                        <div
+                                            key={item.title}
+                                            className="py-5 sm:py-6"
+                                        >
+                                            <h3 className="text-lg font-semibold text-[#133A34]">
+                                                {item.title}
+                                            </h3>
+                                            <p className="mt-1.5 text-sm leading-relaxed text-[#475569] sm:text-base">
+                                                {item.description}
+                                            </p>
                                         </div>
+                                    ))}
+                                </div>
 
-                                        <svg
-                                            className="size-6 shrink-0 stroke-[#FF2D20]"
-                                            xmlns="http://www.w3.org/2000/svg"
-                                            fill="none"
-                                            viewBox="0 0 24 24"
-                                            strokeWidth="1.5"
-                                        >
-                                            <path
-                                                strokeLinecap="round"
-                                                strokeLinejoin="round"
-                                                d="M4.5 12h15m0 0l-6.75-6.75M19.5 12l-6.75 6.75"
-                                            />
-                                        </svg>
-                                    </div>
-                                </a>
-
-                                <a
-                                    href="https://laracasts.com"
-                                    className="flex items-start gap-4 rounded-lg bg-white p-6 shadow-[0px_14px_34px_0px_rgba(0,0,0,0.08)] ring-1 ring-white/[0.05] transition duration-300 hover:text-black/70 hover:ring-black/20 focus:outline-none focus-visible:ring-[#FF2D20] lg:pb-10 dark:bg-zinc-900 dark:ring-zinc-800 dark:hover:text-white/70 dark:hover:ring-zinc-700 dark:focus-visible:ring-[#FF2D20]"
-                                >
-                                    <div className="flex size-12 shrink-0 items-center justify-center rounded-full bg-[#FF2D20]/10 sm:size-16">
-                                        <svg
-                                            className="size-5 sm:size-6"
-                                            xmlns="http://www.w3.org/2000/svg"
-                                            fill="none"
-                                            viewBox="0 0 24 24"
-                                        >
-                                            <g fill="#FF2D20">
-                                                <path d="M24 8.25a.5.5 0 0 0-.5-.5H.5a.5.5 0 0 0-.5.5v12a2.5 2.5 0 0 0 2.5 2.5h19a2.5 2.5 0 0 0 2.5-2.5v-12Zm-7.765 5.868a1.221 1.221 0 0 1 0 2.264l-6.626 2.776A1.153 1.153 0 0 1 8 18.123v-5.746a1.151 1.151 0 0 1 1.609-1.035l6.626 2.776ZM19.564 1.677a.25.25 0 0 0-.177-.427H15.6a.106.106 0 0 0-.072.03l-4.54 4.543a.25.25 0 0 0 .177.427h3.783c.027 0 .054-.01.073-.03l4.543-4.543ZM22.071 1.318a.047.047 0 0 0-.045.013l-4.492 4.492a.249.249 0 0 0 .038.385.25.25 0 0 0 .14.042h5.784a.5.5 0 0 0 .5-.5v-2a2.5 2.5 0 0 0-1.925-2.432ZM13.014 1.677a.25.25 0 0 0-.178-.427H9.101a.106.106 0 0 0-.073.03l-4.54 4.543a.25.25 0 0 0 .177.427H8.4a.106.106 0 0 0 .073-.03l4.54-4.543ZM6.513 1.677a.25.25 0 0 0-.177-.427H2.5A2.5 2.5 0 0 0 0 3.75v2a.5.5 0 0 0 .5.5h1.4a.106.106 0 0 0 .073-.03l4.54-4.543Z" />
-                                            </g>
-                                        </svg>
-                                    </div>
-
-                                    <div className="pt-3 sm:pt-5">
-                                        <h2 className="text-xl font-semibold text-black dark:text-white">
-                                            Laracasts
-                                        </h2>
-
-                                        <p className="mt-4 text-sm/relaxed">
-                                            Laracasts offers thousands of video
-                                            tutorials on Laravel, PHP, and
-                                            JavaScript development. Check them
-                                            out, see for yourself, and massively
-                                            level up your development skills in
-                                            the process.
+                                {/* Bottom Right Row: Non-commercial note + "Gratis" highlight card */}
+                                <div className="mt-8 grid grid-cols-1 items-stretch gap-5 sm:grid-cols-12">
+                                    <div className="flex flex-col justify-center sm:col-span-6">
+                                        <h3 className="text-base font-semibold text-[#133A34]">
+                                            Dibuat untuk Dipakai Bersama Keluarga
+                                        </h3>
+                                        <p className="mt-2 text-sm leading-relaxed text-[#475569]">
+                                            Family Apps dikembangkan sebagai alat pencatatan rumah tangga non-komersial agar suami, istri, dan anggota keluarga bisa berbagi catatan keuangan, utilitas, dan kesehatan dengan rapi.
                                         </p>
                                     </div>
 
-                                    <svg
-                                        className="size-6 shrink-0 self-center stroke-[#FF2D20]"
-                                        xmlns="http://www.w3.org/2000/svg"
-                                        fill="none"
-                                        viewBox="0 0 24 24"
-                                        strokeWidth="1.5"
-                                    >
-                                        <path
-                                            strokeLinecap="round"
-                                            strokeLinejoin="round"
-                                            d="M4.5 12h15m0 0l-6.75-6.75M19.5 12l-6.75 6.75"
-                                        />
-                                    </svg>
-                                </a>
-
-                                <a
-                                    href="https://laravel-news.com"
-                                    className="flex items-start gap-4 rounded-lg bg-white p-6 shadow-[0px_14px_34px_0px_rgba(0,0,0,0.08)] ring-1 ring-white/[0.05] transition duration-300 hover:text-black/70 hover:ring-black/20 focus:outline-none focus-visible:ring-[#FF2D20] lg:pb-10 dark:bg-zinc-900 dark:ring-zinc-800 dark:hover:text-white/70 dark:hover:ring-zinc-700 dark:focus-visible:ring-[#FF2D20]"
-                                >
-                                    <div className="flex size-12 shrink-0 items-center justify-center rounded-full bg-[#FF2D20]/10 sm:size-16">
-                                        <svg
-                                            className="size-5 sm:size-6"
-                                            xmlns="http://www.w3.org/2000/svg"
-                                            fill="none"
-                                            viewBox="0 0 24 24"
-                                        >
-                                            <g fill="#FF2D20">
-                                                <path d="M8.75 4.5H5.5c-.69 0-1.25.56-1.25 1.25v4.75c0 .69.56 1.25 1.25 1.25h3.25c.69 0 1.25-.56 1.25-1.25V5.75c0-.69-.56-1.25-1.25-1.25Z" />
-                                                <path d="M24 10a3 3 0 0 0-3-3h-2V2.5a2 2 0 0 0-2-2H2a2 2 0 0 0-2 2V20a3.5 3.5 0 0 0 3.5 3.5h17A3.5 3.5 0 0 0 24 20V10ZM3.5 21.5A1.5 1.5 0 0 1 2 20V3a.5.5 0 0 1 .5-.5h14a.5.5 0 0 1 .5.5v17c0 .295.037.588.11.874a.5.5 0 0 1-.484.625L3.5 21.5ZM22 20a1.5 1.5 0 1 1-3 0V9.5a.5.5 0 0 1 .5-.5H21a1 1 0 0 1 1 1v10Z" />
-                                                <path d="M12.751 6.047h2a.75.75 0 0 1 .75.75v.5a.75.75 0 0 1-.75.75h-2A.75.75 0 0 1 12 7.3v-.5a.75.75 0 0 1 .751-.753ZM12.751 10.047h2a.75.75 0 0 1 .75.75v.5a.75.75 0 0 1-.75.75h-2A.75.75 0 0 1 12 11.3v-.5a.75.75 0 0 1 .751-.753ZM4.751 14.047h10a.75.75 0 0 1 .75.75v.5a.75.75 0 0 1-.75.75h-10A.75.75 0 0 1 4 15.3v-.5a.75.75 0 0 1 .751-.753ZM4.75 18.047h7.5a.75.75 0 0 1 .75.75v.5a.75.75 0 0 1-.75.75h-7.5A.75.75 0 0 1 4 19.3v-.5a.75.75 0 0 1 .75-.753Z" />
-                                            </g>
-                                        </svg>
-                                    </div>
-
-                                    <div className="pt-3 sm:pt-5">
-                                        <h2 className="text-xl font-semibold text-black dark:text-white">
-                                            Laravel News
-                                        </h2>
-
-                                        <p className="mt-4 text-sm/relaxed">
-                                            Laravel News is a community driven
-                                            portal and newsletter aggregating
-                                            all of the latest and most important
-                                            news in the Laravel ecosystem,
-                                            including new package releases and
-                                            tutorials.
+                                    <div className="flex flex-col justify-between rounded-2xl border border-[#133A34]/15 bg-[#F3F2EC] p-6 sm:col-span-6">
+                                        <p className="text-4xl font-bold tracking-tight text-[#133A34]">
+                                            Gratis
                                         </p>
-                                    </div>
-
-                                    <svg
-                                        className="size-6 shrink-0 self-center stroke-[#FF2D20]"
-                                        xmlns="http://www.w3.org/2000/svg"
-                                        fill="none"
-                                        viewBox="0 0 24 24"
-                                        strokeWidth="1.5"
-                                    >
-                                        <path
-                                            strokeLinecap="round"
-                                            strokeLinejoin="round"
-                                            d="M4.5 12h15m0 0l-6.75-6.75M19.5 12l-6.75 6.75"
-                                        />
-                                    </svg>
-                                </a>
-
-                                <div className="flex items-start gap-4 rounded-lg bg-white p-6 shadow-[0px_14px_34px_0px_rgba(0,0,0,0.08)] ring-1 ring-white/[0.05] lg:pb-10 dark:bg-zinc-900 dark:ring-zinc-800">
-                                    <div className="flex size-12 shrink-0 items-center justify-center rounded-full bg-[#FF2D20]/10 sm:size-16">
-                                        <svg
-                                            className="size-5 sm:size-6"
-                                            xmlns="http://www.w3.org/2000/svg"
-                                            fill="none"
-                                            viewBox="0 0 24 24"
-                                        >
-                                            <g fill="#FF2D20">
-                                                <path d="M16.597 12.635a.247.247 0 0 0-.08-.237 2.234 2.234 0 0 1-.769-1.68c.001-.195.03-.39.084-.578a.25.25 0 0 0-.09-.267 8.8 8.8 0 0 0-4.826-1.66.25.25 0 0 0-.268.181 2.5 2.5 0 0 1-2.4 1.824.045.045 0 0 0-.045.037 12.255 12.255 0 0 0-.093 3.86.251.251 0 0 0 .208.214c2.22.366 4.367 1.08 6.362 2.118a.252.252 0 0 0 .32-.079 10.09 10.09 0 0 0 1.597-3.733ZM13.616 17.968a.25.25 0 0 0-.063-.407A19.697 19.697 0 0 0 8.91 15.98a.25.25 0 0 0-.287.325c.151.455.334.898.548 1.328.437.827.981 1.594 1.619 2.28a.249.249 0 0 0 .32.044 29.13 29.13 0 0 0 2.506-1.99ZM6.303 14.105a.25.25 0 0 0 .265-.274 13.048 13.048 0 0 1 .205-4.045.062.062 0 0 0-.022-.07 2.5 2.5 0 0 1-.777-.982.25.25 0 0 0-.271-.149 11 11 0 0 0-5.6 2.815.255.255 0 0 0-.075.163c-.008.135-.02.27-.02.406.002.8.084 1.598.246 2.381a.25.25 0 0 0 .303.193 19.924 19.924 0 0 1 5.746-.438ZM9.228 20.914a.25.25 0 0 0 .1-.393 11.53 11.53 0 0 1-1.5-2.22 12.238 12.238 0 0 1-.91-2.465.248.248 0 0 0-.22-.187 18.876 18.876 0 0 0-5.69.33.249.249 0 0 0-.179.336c.838 2.142 2.272 4 4.132 5.353a.254.254 0 0 0 .15.048c1.41-.01 2.807-.282 4.117-.802ZM18.93 12.957l-.005-.008a.25.25 0 0 0-.268-.082 2.21 2.21 0 0 1-.41.081.25.25 0 0 0-.217.2c-.582 2.66-2.127 5.35-5.75 7.843a.248.248 0 0 0-.09.299.25.25 0 0 0 .065.091 28.703 28.703 0 0 0 2.662 2.12.246.246 0 0 0 .209.037c2.579-.701 4.85-2.242 6.456-4.378a.25.25 0 0 0 .048-.189 13.51 13.51 0 0 0-2.7-6.014ZM5.702 7.058a.254.254 0 0 0 .2-.165A2.488 2.488 0 0 1 7.98 5.245a.093.093 0 0 0 .078-.062 19.734 19.734 0 0 1 3.055-4.74.25.25 0 0 0-.21-.41 12.009 12.009 0 0 0-10.4 8.558.25.25 0 0 0 .373.281 12.912 12.912 0 0 1 4.826-1.814ZM10.773 22.052a.25.25 0 0 0-.28-.046c-.758.356-1.55.635-2.365.833a.25.25 0 0 0-.022.48c1.252.43 2.568.65 3.893.65.1 0 .2 0 .3-.008a.25.25 0 0 0 .147-.444c-.526-.424-1.1-.917-1.673-1.465ZM18.744 8.436a.249.249 0 0 0 .15.228 2.246 2.246 0 0 1 1.352 2.054c0 .337-.08.67-.23.972a.25.25 0 0 0 .042.28l.007.009a15.016 15.016 0 0 1 2.52 4.6.25.25 0 0 0 .37.132.25.25 0 0 0 .096-.114c.623-1.464.944-3.039.945-4.63a12.005 12.005 0 0 0-5.78-10.258.25.25 0 0 0-.373.274c.547 2.109.85 4.274.901 6.453ZM9.61 5.38a.25.25 0 0 0 .08.31c.34.24.616.561.8.935a.25.25 0 0 0 .3.127.631.631 0 0 1 .206-.034c2.054.078 4.036.772 5.69 1.991a.251.251 0 0 0 .267.024c.046-.024.093-.047.141-.067a.25.25 0 0 0 .151-.23A29.98 29.98 0 0 0 15.957.764a.25.25 0 0 0-.16-.164 11.924 11.924 0 0 0-2.21-.518.252.252 0 0 0-.215.076A22.456 22.456 0 0 0 9.61 5.38Z" />
-                                            </g>
-                                        </svg>
-                                    </div>
-
-                                    <div className="pt-3 sm:pt-5">
-                                        <h2 className="text-xl font-semibold text-black dark:text-white">
-                                            Vibrant Ecosystem
-                                        </h2>
-
-                                        <p className="mt-4 text-sm/relaxed">
-                                            Laravel's robust library of
-                                            first-party tools and libraries,
-                                            such as{' '}
-                                            <a
-                                                href="https://forge.laravel.com"
-                                                className="rounded-sm underline hover:text-black focus:outline-none focus-visible:ring-1 focus-visible:ring-[#FF2D20] dark:hover:text-white dark:focus-visible:ring-[#FF2D20]"
-                                            >
-                                                Forge
-                                            </a>
-                                            ,{' '}
-                                            <a
-                                                href="https://vapor.laravel.com"
-                                                className="rounded-sm underline hover:text-black focus:outline-none focus-visible:ring-1 focus-visible:ring-[#FF2D20] dark:hover:text-white"
-                                            >
-                                                Vapor
-                                            </a>
-                                            ,{' '}
-                                            <a
-                                                href="https://nova.laravel.com"
-                                                className="rounded-sm underline hover:text-black focus:outline-none focus-visible:ring-1 focus-visible:ring-[#FF2D20] dark:hover:text-white"
-                                            >
-                                                Nova
-                                            </a>
-                                            ,{' '}
-                                            <a
-                                                href="https://envoyer.io"
-                                                className="rounded-sm underline hover:text-black focus:outline-none focus-visible:ring-1 focus-visible:ring-[#FF2D20] dark:hover:text-white"
-                                            >
-                                                Envoyer
-                                            </a>
-                                            , and{' '}
-                                            <a
-                                                href="https://herd.laravel.com"
-                                                className="rounded-sm underline hover:text-black focus:outline-none focus-visible:ring-1 focus-visible:ring-[#FF2D20] dark:hover:text-white"
-                                            >
-                                                Herd
-                                            </a>{' '}
-                                            help you take your projects to the
-                                            next level. Pair them with powerful
-                                            open source libraries like{' '}
-                                            <a
-                                                href="https://laravel.com/docs/billing"
-                                                className="rounded-sm underline hover:text-black focus:outline-none focus-visible:ring-1 focus-visible:ring-[#FF2D20] dark:hover:text-white"
-                                            >
-                                                Cashier
-                                            </a>
-                                            ,{' '}
-                                            <a
-                                                href="https://laravel.com/docs/dusk"
-                                                className="rounded-sm underline hover:text-black focus:outline-none focus-visible:ring-1 focus-visible:ring-[#FF2D20] dark:hover:text-white"
-                                            >
-                                                Dusk
-                                            </a>
-                                            ,{' '}
-                                            <a
-                                                href="https://laravel.com/docs/broadcasting"
-                                                className="rounded-sm underline hover:text-black focus:outline-none focus-visible:ring-1 focus-visible:ring-[#FF2D20] dark:hover:text-white"
-                                            >
-                                                Echo
-                                            </a>
-                                            ,{' '}
-                                            <a
-                                                href="https://laravel.com/docs/horizon"
-                                                className="rounded-sm underline hover:text-black focus:outline-none focus-visible:ring-1 focus-visible:ring-[#FF2D20] dark:hover:text-white"
-                                            >
-                                                Horizon
-                                            </a>
-                                            ,{' '}
-                                            <a
-                                                href="https://laravel.com/docs/sanctum"
-                                                className="rounded-sm underline hover:text-black focus:outline-none focus-visible:ring-1 focus-visible:ring-[#FF2D20] dark:hover:text-white"
-                                            >
-                                                Sanctum
-                                            </a>
-                                            ,{' '}
-                                            <a
-                                                href="https://laravel.com/docs/telescope"
-                                                className="rounded-sm underline hover:text-black focus:outline-none focus-visible:ring-1 focus-visible:ring-[#FF2D20] dark:hover:text-white"
-                                            >
-                                                Telescope
-                                            </a>
-                                            , and more.
+                                        <p className="mt-3 text-sm leading-relaxed text-[#475569]">
+                                            Akses penuh seluruh modul selama masa uji coba terbuka tanpa biaya langganan.
                                         </p>
                                     </div>
                                 </div>
                             </div>
-                        </main>
+                        </div>
+                    </section>
 
-                        <footer className="py-16 text-center text-sm text-black dark:text-white/70">
-                            Laravel v{laravelVersion} (PHP v{phpVersion})
-                        </footer>
+                    {/* Section 4: Open Trial Focus & Feedback (3 Pastel Cards) */}
+                    <section
+                        id="uji-coba"
+                        aria-labelledby="uji-coba-heading"
+                        className="border-t border-[#133A34]/10 bg-white py-14 sm:py-20 lg:py-24"
+                    >
+                        <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
+                            <div className="mx-auto max-w-2xl text-center">
+                                <h2
+                                    id="uji-coba-heading"
+                                    className="text-2xl font-bold tracking-tight text-[#133A34] sm:text-3xl lg:text-4xl"
+                                >
+                                    Bantu Kami Menyempurnakan Family Apps
+                                </h2>
+                                <p className="mt-3 text-base leading-relaxed text-[#475569]">
+                                    Aplikasi ini tidak diperjualbelikan. Kami mengundang Anda mencoba fiturnya secara langsung dan membagikan masukan.
+                                </p>
+                            </div>
+
+                            <div className="mt-10 grid grid-cols-1 gap-5 md:grid-cols-3 lg:gap-6">
+                                {TRIAL_CARDS.map((card) => (
+                                    <article
+                                        key={card.step}
+                                        className={`flex flex-col justify-between rounded-3xl p-7 ${card.bgClass}`}
+                                    >
+                                        <div>
+                                            <h3 className="text-lg font-bold leading-snug text-[#133A34]">
+                                                {card.step}
+                                            </h3>
+                                            <p className="mt-3 text-sm leading-relaxed text-[#133A34]/90 sm:text-base">
+                                                {card.description}
+                                            </p>
+                                        </div>
+                                    </article>
+                                ))}
+                            </div>
+                        </div>
+                    </section>
+                </main>
+
+                {/* Section 5: Footer & Closing CTA (#F3F2EC) */}
+                <footer className="border-t border-[#133A34]/15 bg-[#F3F2EC] pt-14 sm:pt-16">
+                    <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
+                        <div className="grid grid-cols-1 items-end gap-10 lg:grid-cols-12">
+                            {/* Left: Brand + Copy + Closing CTA */}
+                            <div className="pb-6 lg:col-span-6 lg:pb-12">
+                                <Link
+                                    href="/"
+                                    className="inline-flex min-h-[44px] items-center gap-2.5 rounded-xl pr-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#133A34]"
+                                >
+                                    <span
+                                        className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#133A34] text-sm font-bold tracking-tight text-white"
+                                        aria-hidden="true"
+                                    >
+                                        FA
+                                    </span>
+                                    <span className="text-lg font-bold tracking-tight text-[#133A34]">
+                                        Family Apps
+                                    </span>
+                                </Link>
+
+                                <p className="mt-4 max-w-md text-sm leading-relaxed text-[#475569] sm:text-base">
+                                    Aplikasi pencatatan keuangan, utilitas, dan kesehatan keluarga yang praktis dipakai setiap hari.
+                                </p>
+
+                                <div className="mt-6">
+                                    {isAuthenticated ? (
+                                        <Link
+                                            href={route('dashboard')}
+                                            className="inline-flex min-h-[48px] items-center justify-center rounded-full bg-[#133A34] px-7 py-3 text-sm font-semibold text-white transition-colors hover:bg-[#0D2B26] active:bg-[#091F1C] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#133A34]"
+                                        >
+                                            Buka Dashboard
+                                        </Link>
+                                    ) : (
+                                        canRegister && (
+                                            <Link
+                                                href={route('register')}
+                                                className="inline-flex min-h-[48px] items-center justify-center rounded-full bg-[#133A34] px-7 py-3 text-sm font-semibold text-white transition-colors hover:bg-[#0D2B26] active:bg-[#091F1C] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#133A34]"
+                                            >
+                                                Daftar &amp; Mulai Uji Coba
+                                            </Link>
+                                        )
+                                    )}
+                                </div>
+
+                                <p className="mt-8 text-xs text-[#475569]">
+                                    © {new Date().getFullYear()} Family Apps. Tahap Uji Coba Terbuka.
+                                </p>
+                            </div>
+
+                            {/* Right: Clean Links + Bottom-Edge Editorial Illustration */}
+                            <div className="flex flex-col justify-between gap-8 lg:col-span-6 lg:items-end">
+                                <nav
+                                    aria-label="Navigasi footer"
+                                    className="flex flex-wrap gap-x-2 gap-y-1 lg:justify-end"
+                                >
+                                    <a
+                                        href="#fitur"
+                                        className="inline-flex min-h-[44px] items-center rounded-lg px-3 py-2 text-sm font-medium text-[#133A34] transition-colors hover:bg-[#133A34]/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#133A34]"
+                                    >
+                                        Fitur Utama
+                                    </a>
+                                    {canLogin && (
+                                        <Link
+                                            href={route('login')}
+                                            className="inline-flex min-h-[44px] items-center rounded-lg px-3 py-2 text-sm font-medium text-[#133A34] transition-colors hover:bg-[#133A34]/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#133A34]"
+                                        >
+                                            Masuk
+                                        </Link>
+                                    )}
+                                    {canRegister && (
+                                        <Link
+                                            href={route('register')}
+                                            className="inline-flex min-h-[44px] items-center rounded-lg px-3 py-2 text-sm font-medium text-[#133A34] transition-colors hover:bg-[#133A34]/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#133A34]"
+                                        >
+                                            Daftar Akun
+                                        </Link>
+                                    )}
+                                    {canResetPassword && (
+                                        <Link
+                                            href={route('password.request')}
+                                            className="inline-flex min-h-[44px] items-center rounded-lg px-3 py-2 text-sm font-medium text-[#133A34] transition-colors hover:bg-[#133A34]/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#133A34]"
+                                        >
+                                            Reset Password
+                                        </Link>
+                                    )}
+                                </nav>
+
+                                <div className="w-full max-w-[340px] self-center lg:self-end">
+                                    <FooterEditorialIllustration />
+                                </div>
+                            </div>
+                        </div>
                     </div>
-                </div>
+                </footer>
             </div>
         </>
     );

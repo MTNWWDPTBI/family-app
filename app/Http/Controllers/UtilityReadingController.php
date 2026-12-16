@@ -6,6 +6,7 @@ use App\Models\Category;
 use App\Models\UtilityReading;
 use App\Models\Wallet;
 use App\Services\TransactionService;
+use App\Support\InputNormalizer;
 use Carbon\Carbon;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -181,7 +182,22 @@ class UtilityReadingController extends Controller
     {
         $user = $request->user();
         $familyId = (int) $user->family_id;
+
+        InputNormalizer::mergeInto($request, [
+            'reading_value' => 'decimal',
+            'rate_per_unit' => 'currency',
+            'reading_date' => 'date',
+            'wallet_id' => 'nullableId',
+            'category_id' => 'nullableId',
+        ]);
+
         $recordAsExpense = $request->boolean('record_as_expense');
+        if (! $recordAsExpense) {
+            $request->merge([
+                'wallet_id' => null,
+                'category_id' => null,
+            ]);
+        }
 
         $validated = $request->validate([
             'utility_type' => ['required', 'in:electricity,water'],
@@ -190,7 +206,7 @@ class UtilityReadingController extends Controller
             'is_topup' => ['sometimes', 'boolean'],
             'reading_value' => ['required', 'numeric', 'min:0', 'max:999999999.99'],
             'rate_per_unit' => ['nullable', 'numeric', 'min:0', 'max:99999999.99'],
-            'reading_date' => ['required', 'date'],
+            'reading_date' => ['required', 'date_format:Y-m-d'],
             'photo' => ['nullable', 'image', 'max:5120'],
             'note' => ['nullable', 'string', 'max:500'],
             'record_as_expense' => ['sometimes', 'boolean'],
@@ -209,14 +225,22 @@ class UtilityReadingController extends Controller
                     ->where('type', 'expense'),
             ],
         ], [
+            'utility_type.in' => 'Jenis utilitas tidak valid.',
             'meter_name.required' => 'Nama meteran wajib diisi.',
+            'reading_type.in' => 'Mode meteran tidak valid.',
             'reading_value.required' => 'Angka stand meter wajib diisi.',
-            'reading_value.numeric' => 'Angka stand meter harus berupa angka.',
+            'reading_value.numeric' => 'Angka stand meter harus berupa angka yang valid (contoh: 1245.5).',
+            'reading_value.min' => 'Angka stand meter tidak boleh negatif.',
+            'rate_per_unit.numeric' => 'Tarif per unit harus berupa angka.',
+            'rate_per_unit.min' => 'Tarif per unit tidak boleh negatif.',
             'reading_date.required' => 'Tanggal pencatatan wajib diisi.',
+            'reading_date.date_format' => 'Format tanggal pencatatan harus YYYY-MM-DD.',
             'photo.image' => 'File harus berupa gambar (JPG, PNG, atau WebP).',
             'photo.max' => 'Ukuran foto maksimal 5 MB.',
             'wallet_id.required' => 'Pilih dompet untuk mencatat transaksi pengeluaran.',
+            'wallet_id.exists' => 'Dompet pembayaran tidak ditemukan dalam keluarga Anda.',
             'category_id.required' => 'Pilih kategori untuk mencatat transaksi pengeluaran.',
+            'category_id.exists' => 'Kategori pengeluaran tidak ditemukan dalam keluarga Anda.',
         ]);
 
         $utilityType = $validated['utility_type'];
@@ -235,69 +259,77 @@ class UtilityReadingController extends Controller
 
         $expenseRecorded = false;
 
-        DB::transaction(function () use (
-            $user,
-            $familyId,
-            $utilityType,
-            $meterName,
-            $readingType,
-            $isTopup,
-            $readingValue,
-            $ratePerUnit,
-            $validated,
-            $photoPath,
-            $recordAsExpense,
-            &$expenseRecorded
-        ): void {
-            $previousReading = UtilityReading::forFamily($familyId)
-                ->where('utility_type', $utilityType)
-                ->where('meter_name', $meterName)
-                ->where('reading_date', '<=', $validated['reading_date'])
-                ->orderByDesc('reading_date')
-                ->orderByDesc('id')
-                ->first();
+        try {
+            DB::transaction(function () use (
+                $user,
+                $familyId,
+                $utilityType,
+                $meterName,
+                $readingType,
+                $isTopup,
+                $readingValue,
+                $ratePerUnit,
+                $validated,
+                $photoPath,
+                $recordAsExpense,
+                &$expenseRecorded
+            ): void {
+                $previousReading = UtilityReading::forFamily($familyId)
+                    ->where('utility_type', $utilityType)
+                    ->where('meter_name', $meterName)
+                    ->where('reading_date', '<=', $validated['reading_date'])
+                    ->orderByDesc('reading_date')
+                    ->orderByDesc('id')
+                    ->first();
 
-            if ($isTopup || ! $previousReading) {
-                $usageDiff = 0.0;
-            } elseif ($readingType === 'prepaid') {
-                $usageDiff = max(0.0, round((float) $previousReading->reading_value - $readingValue, 2));
-            } else {
-                $usageDiff = max(0.0, round($readingValue - (float) $previousReading->reading_value, 2));
-            }
+                if ($isTopup || ! $previousReading) {
+                    $usageDiff = 0.0;
+                } elseif ($readingType === 'prepaid') {
+                    $usageDiff = max(0.0, round((float) $previousReading->reading_value - $readingValue, 2));
+                } else {
+                    $usageDiff = max(0.0, round($readingValue - (float) $previousReading->reading_value, 2));
+                }
 
-            $estimatedCost = $ratePerUnit !== null
-                ? round($usageDiff * $ratePerUnit, 2)
-                : null;
+                $estimatedCost = $ratePerUnit !== null
+                    ? round($usageDiff * $ratePerUnit, 2)
+                    : null;
 
-            UtilityReading::create([
-                'family_id' => $familyId,
-                'recorded_by' => $user->id,
-                'utility_type' => $utilityType,
-                'meter_name' => $meterName,
-                'reading_type' => $readingType,
-                'is_topup' => $isTopup,
-                'reading_value' => $readingValue,
-                'usage_diff' => $usageDiff,
-                'rate_per_unit' => $ratePerUnit,
-                'estimated_cost' => $estimatedCost,
-                'reading_date' => $validated['reading_date'],
-                'photo_path' => $photoPath,
-                'note' => isset($validated['note']) && trim((string) $validated['note']) !== '' ? trim((string) $validated['note']) : null,
-            ]);
-
-            if ($recordAsExpense && $estimatedCost !== null && $estimatedCost > 0) {
-                $unit = $utilityType === 'water' ? 'm³' : 'kWh';
-                $this->transactionService->create($user, [
-                    'type' => 'expense',
-                    'wallet_id' => (int) $validated['wallet_id'],
-                    'category_id' => (int) $validated['category_id'],
-                    'amount' => $estimatedCost,
-                    'transaction_date' => $validated['reading_date'],
-                    'note' => "Utilitas {$meterName} ({$usageDiff} {$unit})",
+                UtilityReading::create([
+                    'family_id' => $familyId,
+                    'recorded_by' => $user->id,
+                    'utility_type' => $utilityType,
+                    'meter_name' => $meterName,
+                    'reading_type' => $readingType,
+                    'is_topup' => $isTopup,
+                    'reading_value' => $readingValue,
+                    'usage_diff' => $usageDiff,
+                    'rate_per_unit' => $ratePerUnit,
+                    'estimated_cost' => $estimatedCost,
+                    'reading_date' => $validated['reading_date'],
+                    'photo_path' => $photoPath,
+                    'note' => isset($validated['note']) && trim((string) $validated['note']) !== '' ? trim((string) $validated['note']) : null,
                 ]);
-                $expenseRecorded = true;
+
+                if ($recordAsExpense && $estimatedCost !== null && $estimatedCost > 0) {
+                    $unit = $utilityType === 'water' ? 'm³' : 'kWh';
+                    $this->transactionService->create($user, [
+                        'type' => 'expense',
+                        'wallet_id' => (int) $validated['wallet_id'],
+                        'category_id' => (int) $validated['category_id'],
+                        'amount' => $estimatedCost,
+                        'transaction_date' => $validated['reading_date'],
+                        'note' => "Utilitas {$meterName} ({$usageDiff} {$unit})",
+                    ]);
+                    $expenseRecorded = true;
+                }
+            });
+        } catch (\Throwable $e) {
+            if ($photoPath && Storage::disk('public')->exists($photoPath)) {
+                Storage::disk('public')->delete($photoPath);
             }
-        });
+
+            throw $e;
+        }
 
         $message = $expenseRecorded
             ? 'Catatan meteran & transaksi pengeluaran berhasil disimpan.'

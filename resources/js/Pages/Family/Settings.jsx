@@ -1,4 +1,5 @@
 import CategoryIcon, { CATEGORY_ICON_OPTIONS } from '@/Components/CategoryIcon';
+import FormErrorSummary from '@/Components/FormErrorSummary';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
 import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
 import {
@@ -522,6 +523,7 @@ export default function FamilySettings({ family, categories = [] }) {
                         </div>
 
                         <form onSubmit={handleCategorySubmit} className="space-y-4">
+                            <FormErrorSummary errors={catForm.errors} />
                             {/* Live Preview */}
                             <div className="flex items-center gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3.5">
                                 <span
@@ -745,6 +747,7 @@ export default function FamilySettings({ family, categories = [] }) {
                             onSubmit={handleResetPasswordSubmit}
                             className="space-y-4"
                         >
+                            <FormErrorSummary errors={resetPasswordForm.errors} />
                             <div>
                                 <label
                                     htmlFor="member-new-password"
